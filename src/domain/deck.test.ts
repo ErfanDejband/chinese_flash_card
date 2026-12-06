@@ -95,3 +95,12 @@ describe('summarizeDeck with a scope', () => {
     expect(s).toMatchObject({ total: 2, due: 0, notStarted: 2, newToday: 1 })
   })
 })
+
+describe('learned cards', () => {
+  it('are out of review in every direction', () => {
+    const learned = makeCard({ learnedAt: 5 })
+    const studying = makeCard()
+    expect(joinDeck([learned, studying], [], 'image_to_word', 0).map((e) => e.card.id)).toEqual([studying.id])
+    expect(joinDeck([learned, studying], [], 'listening', 0).map((e) => e.card.id)).toEqual([studying.id])
+  })
+})

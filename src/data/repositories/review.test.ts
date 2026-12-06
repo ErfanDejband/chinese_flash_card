@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { DEFAULT_LEITNER } from '@/domain/leitner/config'
 import { ALL_TABLES, db } from '../db'
-import { createCard, deleteCard, loadDeck } from './cards'
+import { createCard, createCards, deleteCard, listActiveCards, listLearned, loadDeck, studyAgain } from './cards'
+import { createDeck } from './decks'
+import { saveShare } from './classStore'
 import { listReviewLog, loadStatsData, recordAnswer, undoAnswer } from './review'
 
 beforeEach(async () => {
@@ -81,5 +83,78 @@ describe('review repository', () => {
     expect(log.map((l) => l.cardId).sort()).toEqual([kept.id, gone.id].sort())
     expect(cards.find((c) => c.id === gone.id)?.deletedAt).toBeDefined()
     expect(cards).toHaveLength(2)
+  })
+})
+
+describe('learned cards', () => {
+  const picture = () => ({ blob: new Blob([new Uint8Array([1, 2, 3])], { type: 'image/webp' }), mime: 'image/webp', width: 8, height: 8 })
+
+  /** A card in the last box, due on Sept 25. */
+  async function inLastBox(input: Parameters<typeof createCard>[0] = { hanzi: '老師', pinyin: 'lǎoshī', image: picture() }) {
+    const card = await createCard(input, day(1).getTime())
+    await db.reviewStates.update(`${card.id}:image_to_word`, { box: 5, dueOn: '2026-09-25', introducedOn: '2026-09-01' })
+    return card
+  }
+
+  it('leave review when known again in the last box, without their picture', async () => {
+    const card = await inLastBox()
+    const token = await recordAnswer(card.id, 'knew', DEFAULT_LEITNER, day(25))
+    expect(token.learned?.card.id).toBe(card.id)
+
+    const row = (await db.cards.get(card.id))!
+    expect(row.learnedAt).toBe(day(25).getTime())
+    expect(row.imageId).toBeUndefined()
+    expect(await db.media.get(card.imageId!)).toBeUndefined()
+    expect((await db.reviewStates.get(`${card.id}:image_to_word`))?.dueOn).toBeNull()
+    expect(await loadDeck()).toEqual([])
+    // Still a card for duplicate checks, and listed as learned.
+    expect((await listActiveCards()).map((c) => c.hanzi)).toEqual(['老師'])
+    expect((await listLearned()).map((c) => c.id)).toEqual([card.id])
+    expect((await listReviewLog(card.id)).map((l) => [l.fromBox, l.toBox])).toEqual([[5, 5]])
+  })
+
+  it('come back with undo, picture and all', async () => {
+    const card = await inLastBox()
+    const token = await recordAnswer(card.id, 'knew', DEFAULT_LEITNER, day(25))
+    await undoAnswer(token, day(25).getTime() + 1)
+    const row = (await db.cards.get(card.id))!
+    expect(row.learnedAt).toBeUndefined()
+    expect(row.imageId).toBe(card.imageId)
+    expect(await db.media.get(card.imageId!)).toBeDefined()
+    expect((await loadDeck())[0]!.state).toMatchObject({ box: 5, dueOn: '2026-09-25' })
+  })
+
+  it('keep a picture another card uses, or one of a deck shared as a class', async () => {
+    const card = await inLastBox()
+    await createCards([{ hanzi: '學生', pinyin: 'xuéshēng' }], day(2).getTime())
+    const other = (await listActiveCards()).find((c) => c.hanzi === '學生')!
+    await db.cards.update(other.id, { imageId: card.imageId })
+    await recordAnswer(card.id, 'knew', DEFAULT_LEITNER, day(25))
+    expect((await db.cards.get(card.id))!.imageId).toBe(card.imageId)
+
+    const deck = await createDeck('Class', 1000)
+    await saveShare(deck.id, { folderId: 'f', manifestId: 'm', lessons: {}, pictures: {}, manifestHash: '', publishedAt: 1 })
+    const shared = await inLastBox({ hanzi: '餐廳', pinyin: 'cāntīng', image: picture(), deckId: deck.id })
+    await recordAnswer(shared.id, 'knew', DEFAULT_LEITNER, day(25))
+    const row = (await db.cards.get(shared.id))!
+    expect(row.learnedAt).toBeDefined()
+    expect(row.imageId).toBe(shared.imageId)
+  })
+
+  it('stay in the last box when the settings say keep reviewing, or after a forgotten answer', async () => {
+    const card = await inLastBox()
+    await recordAnswer(card.id, 'knew', { ...DEFAULT_LEITNER, afterLast: 'review' }, day(25))
+    expect((await db.cards.get(card.id))!.learnedAt).toBeUndefined()
+    await recordAnswer(card.id, 'forgot', DEFAULT_LEITNER, day(26))
+    expect((await db.cards.get(card.id))!.learnedAt).toBeUndefined()
+  })
+
+  it('go back into review with Study again, in box 1 due today', async () => {
+    const card = await inLastBox()
+    await recordAnswer(card.id, 'knew', DEFAULT_LEITNER, day(25))
+    await studyAgain(card.id, 'image_to_word', day(28))
+    expect((await db.cards.get(card.id))!.learnedAt).toBeUndefined()
+    expect((await loadDeck())[0]!.state).toMatchObject({ box: 1, dueOn: '2026-09-28' })
+    expect(await listLearned()).toEqual([])
   })
 })

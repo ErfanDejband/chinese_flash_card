@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { LeitnerConfig, ReviewResult, ReviewState } from '../types'
 import { DEFAULT_LEITNER } from './config'
-import { applyReview, isDue, nextBox, newReviewState } from './scheduler'
+import { applyReview, isDue, nextBox, newReviewState, passesLastBox } from './scheduler'
 
 const TODAY = '2026-09-25'
 const NOW = 1_000
@@ -83,5 +83,20 @@ describe('isDue', () => {
     [stateIn(3, { dueOn: '2026-09-26' }), false],
   ])('%o → %s', (state, expected) => {
     expect(isDue(state, TODAY)).toBe(expected)
+  })
+})
+
+describe('passesLastBox', () => {
+  it('is a card known again in the last box', () => {
+    expect(passesLastBox(stateIn(5), 'knew', DEFAULT_LEITNER)).toBe(true)
+    expect(passesLastBox(stateIn(5), 'forgot', DEFAULT_LEITNER)).toBe(false)
+    expect(passesLastBox(stateIn(4), 'knew', DEFAULT_LEITNER)).toBe(false)
+    // A new card never passes in one step, even with very few boxes.
+    expect(passesLastBox(stateIn(0), 'knew', { ...DEFAULT_LEITNER, boxes: DEFAULT_LEITNER.boxes.slice(0, 1) })).toBe(false)
+  })
+
+  it('follows a reduced box count and the "keep reviewing" setting', () => {
+    expect(passesLastBox(stateIn(5), 'knew', { ...DEFAULT_LEITNER, boxes: DEFAULT_LEITNER.boxes.slice(0, 3) })).toBe(true)
+    expect(passesLastBox(stateIn(5), 'knew', { ...DEFAULT_LEITNER, afterLast: 'review' })).toBe(false)
   })
 })

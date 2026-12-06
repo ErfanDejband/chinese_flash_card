@@ -33,6 +33,14 @@ export function nextBox(from: number, result: ReviewResult, config: LeitnerConfi
   return config.onFail === 'reset' ? 1 : Math.max(box - 1, 1)
 }
 
+/**
+ * A card known again while already in the last box has passed every box: it is learned and leaves
+ * review (unless the settings keep it coming back). A new card never passes in one step.
+ */
+export function passesLastBox(prev: ReviewState, result: ReviewResult, config: LeitnerConfig): boolean {
+  return result === 'knew' && config.afterLast !== 'review' && prev.box >= 1 && effectiveBox(prev.box, config) === config.boxes.length
+}
+
 export function intervalDays(box: number, config: LeitnerConfig): number {
   return config.boxes[effectiveBox(box, config) - 1]!.intervalDays
 }

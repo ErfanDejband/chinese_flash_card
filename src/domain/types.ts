@@ -60,6 +60,11 @@ export interface Card {
   updatedAt: Timestamp
   /** Soft delete, kept so a future sync can propagate deletions. */
   deletedAt?: Timestamp
+  /**
+   * Passed the last box: out of review, its picture removed to save space. It's still a card, so
+   * duplicate checks find it, and "Study again" brings it back.
+   */
+  learnedAt?: Timestamp
 }
 
 /**
@@ -185,6 +190,11 @@ export interface LeitnerConfig {
   boxes: BoxConfig[]
   /** `reset`: a forgotten card goes back to box 1. `demote`: it drops one box. */
   onFail: 'reset' | 'demote'
+  /**
+   * A card known again in the last box: `learned` (default) takes it out of review (see `Card.learnedAt`);
+   * `review` keeps it coming back at the last box's interval.
+   */
+  afterLast?: 'learned' | 'review'
 }
 
 export interface AppSettings {

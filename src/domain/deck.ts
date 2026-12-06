@@ -10,14 +10,14 @@ export interface DeckEntry {
 }
 
 /**
- * Join the active (non-deleted) cards with their state in `mode`. A card without a state
- * (e.g. after a new review mode is introduced) is treated as not started.
+ * Join the cards in review (not deleted, not learned) with their state in `mode`. A card without a
+ * state (e.g. after a new review mode is introduced) is treated as not started.
  */
 export function joinDeck(cards: Card[], states: ReviewState[], mode: ReviewMode, now: Timestamp): DeckEntry[] {
   const byCard = new Map<string, ReviewState>()
   for (const s of states) if (s.mode === mode) byCard.set(s.cardId, s)
   return cards
-    .filter((c) => c.deletedAt === undefined)
+    .filter((c) => c.deletedAt === undefined && c.learnedAt === undefined)
     .map((card) => ({ card, state: byCard.get(card.id) ?? newReviewState(card.id, mode, now) }))
 }
 

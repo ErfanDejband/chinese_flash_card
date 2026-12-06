@@ -1,7 +1,8 @@
 import { joinDeck, type DeckEntry } from '@/domain/deck'
 import { newId } from '@/domain/ids'
 import { MY_CARDS } from '@/domain/library'
-import { newReviewState } from '@/domain/leitner/scheduler'
+import { toLocalDate } from '@/domain/dates'
+import { newReviewState, reviewStateId } from '@/domain/leitner/scheduler'
 import { normalizePinyin } from '@/domain/pinyin/tones'
 import type { Card, CardSource, Example, Id, ReviewMode } from '@/domain/types'
 import { db } from '../db'
@@ -165,4 +166,27 @@ export function listActiveCards(): Promise<Card[]> {
 export async function loadDeck(mode: ReviewMode = DEFAULT_MODE, now = Date.now()): Promise<DeckEntry[]> {
   const [cards, states] = await Promise.all([listActiveCards(), db.reviewStates.toArray()])
   return joinDeck(cards, states, mode, now)
+}
+
+/** Learned cards (passed the last box), most recently learned first. */
+export async function listLearned(): Promise<Card[]> {
+  const rows = await db.cards.filter((c) => c.deletedAt === undefined && c.learnedAt !== undefined).toArray()
+  return rows.sort((a, b) => b.learnedAt! - a.learnedAt!)
+}
+
+/**
+ * Back into review: the card is no longer learned, and in `mode` it starts again in box 1, due today.
+ * Its picture was deleted when it was learned; "No picture" → Add pictures can make a new one.
+ */
+export async function studyAgain(id: Id, mode: ReviewMode = DEFAULT_MODE, now = new Date()): Promise<void> {
+  const at = now.getTime()
+  const today = toLocalDate(now)
+  await db.transaction('rw', db.cards, db.reviewStates, async () => {
+    const card = await db.cards.get(id)
+    if (!card || card.deletedAt !== undefined || card.learnedAt === undefined) return
+    const { learnedAt: _learned, ...rest } = card
+    await db.cards.put({ ...rest, updatedAt: at })
+    const state = (await db.reviewStates.get(reviewStateId(id, mode))) ?? newReviewState(id, mode, at)
+    await db.reviewStates.put({ ...state, box: 1, dueOn: today, introducedOn: state.introducedOn ?? today, updatedAt: at })
+  })
 }
