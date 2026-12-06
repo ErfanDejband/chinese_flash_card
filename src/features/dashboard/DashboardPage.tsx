@@ -11,7 +11,7 @@ import { SampleBanner } from '@/features/onboarding/SampleBanner'
 import { Tour } from '@/features/onboarding/Tour'
 import { Welcome } from '@/features/onboarding/Welcome'
 import { useOnboarding, useOnboardingReady } from '@/hooks/useBrowser'
-import { useDeck, useSettings } from '@/hooks/useDeck'
+import { useDeck, useLearnedCards, useSettings } from '@/hooks/useDeck'
 import { useDecks, useLessons, useStudyScope } from '@/hooks/useDecks'
 import { useStatsData } from '@/hooks/useStats'
 import { useToday } from '@/hooks/useToday'
@@ -58,6 +58,7 @@ export function DashboardPage() {
   const onboarding = useOnboarding()
   const onboardingReady = useOnboardingReady()
   const scope = useStudyScope()
+  const learned = useLearnedCards()
   const decks = useDecks()
   const lessons = useLessons()
   if (!deck || !settings || !scope || !decks || !lessons) return <Loading />
@@ -72,6 +73,7 @@ export function DashboardPage() {
   const boxQuery = new URLSearchParams(scopeParams(scope)).toString()
   const extra = Math.min(s.notStarted, EXTRA_NEW)
   const lastBox = s.boxes[s.boxes.length - 1]
+  const learnedCount = learned?.filter((c) => inScope(c, scope)).length ?? 0
   const samples = deck.filter((e) => e.card.tags.includes(SAMPLE_TAG)).length
   const symbols = deck.filter((e) => e.card.tags.includes(ZHUYIN_TAG)).length
 
@@ -148,11 +150,19 @@ export function DashboardPage() {
           <span className="text-sm text-muted">{plural(s.total, 'card')}</span>
         </div>
         <BoxesView notStarted={s.notStarted} boxes={s.boxes} query={boxQuery} />
-        {lastBox && lastBox.total > 0 && (
-          <p className="mt-4 text-sm text-muted">
-            {plural(lastBox.total, 'card')} in the top box — well learned.
-          </p>
-        )}
+        {/* Left-aligned: the Add card button floats over the right side on phones. */}
+        <div className="mt-4 flex flex-col items-start gap-1 text-sm">
+          {learnedCount > 0 && (
+            <Link to={boxQuery ? `/learned?${boxQuery}` : '/learned'} className="font-semibold text-accent">
+              🎓 {learnedCount} learned →
+            </Link>
+          )}
+          {lastBox && lastBox.total > 0 && (
+            <span className="text-muted">
+              {plural(lastBox.total, 'card')} in the last box: know {lastBox.total === 1 ? 'it' : 'them'} once more and {lastBox.total === 1 ? 'it’s' : 'they’re'} learned.
+            </span>
+          )}
+        </div>
       </section>
 
       <AddCardFab />

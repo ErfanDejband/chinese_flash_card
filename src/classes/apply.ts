@@ -13,6 +13,8 @@ export interface LocalClass {
   deck?: Deck
   lessons: Lesson[]
   cards: Card[]
+  /** Words the student already has elsewhere: learned cards and known words. New class cards with them are left out. */
+  knownHanzi?: ReadonlySet<string>
 }
 
 export interface ClassPlan {
@@ -24,6 +26,8 @@ export interface ClassPlan {
   added: Id[]
   /** Pictures the written cards use. */
   pictures: Id[]
+  /** New class cards left out because the student already learned or knows the word. */
+  skippedKnown?: number
 }
 
 const sameCard = (a: Card, b: Card) => canonicalJson(a) === canonicalJson(b)
@@ -95,6 +99,7 @@ export function planClass(opts: {
   const added: Id[] = []
   const pictures = new Set<Id>()
   const kept = new Set<Id>()
+  let skippedKnown = 0
   for (const f of opts.fetched) {
     if (!taken.includes(f.info.id)) continue
     for (const c of f.cards) {
@@ -102,6 +107,8 @@ export function planClass(opts: {
       if (old && old.deckId !== deckId) continue
       kept.add(c.id)
       if (old?.deletedAt !== undefined && !picked.has(f.info.id)) continue
+      // A class card the student learned stays learned (and without its picture).
+      if (old?.learnedAt !== undefined && old.deletedAt === undefined) continue
       const imageId = c.imageId && body.pictures[c.imageId] ? c.imageId : undefined
       const row: Card = {
         id: c.id,
@@ -118,6 +125,12 @@ export function planClass(opts: {
         createdAt: c.createdAt,
         updatedAt: c.updatedAt,
       }
+      if (!old && opts.local.knownHanzi?.has(c.hanzi)) {
+        // Already learned or known: written as removed for this student, so updates leave it out too.
+        cards.push({ ...row, deletedAt: now, updatedAt: now })
+        skippedKnown++
+        continue
+      }
       if (imageId) pictures.add(imageId)
       if (old && sameCard(old, row)) continue
       cards.push(row)
@@ -131,5 +144,5 @@ export function planClass(opts: {
     if ((fetched.has(lesson) && taken.includes(lesson)) || !taken.includes(lesson)) cards.push({ ...c, deletedAt: now, updatedAt: now })
   }
 
-  return { deck, lessons, cards, added, pictures: [...pictures] }
+  return { deck, lessons, cards, added, pictures: [...pictures], ...(skippedKnown ? { skippedKnown } : {}) }
 }

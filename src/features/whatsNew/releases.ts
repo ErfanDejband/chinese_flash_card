@@ -19,6 +19,19 @@ export interface Release {
  */
 export const RELEASES: readonly Release[] = [
   {
+    id: '2026-12-06',
+    title: 'Learned cards',
+    items: [
+      {
+        text: 'Knew a card again in the last box? It’s learned now: it leaves review and Box 5 stops piling up. Learned cards wait under 🎓 Learned below your boxes, without their pictures to save space, and Study again brings one back.',
+        to: '/learned',
+      },
+      {
+        text: 'Adding a word you already have or learned now says so, and joining a class leaves out the words you already know.',
+      },
+    ],
+  },
+  {
     id: '2026-11-12.6',
     title: 'A ready-made class',
     items: [

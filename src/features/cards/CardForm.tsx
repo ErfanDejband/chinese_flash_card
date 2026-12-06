@@ -1,5 +1,8 @@
+import { useLiveQuery } from 'dexie-react-hooks'
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { createCard, updateCard, validateCardDraft, type CardDraft } from '@/data/repositories/cards'
+import { Link } from 'react-router'
+import { createCard, listActiveCards, updateCard, validateCardDraft, type CardDraft } from '@/data/repositories/cards'
+import { knownHanziSet } from '@/data/repositories/knownWords'
 import { moveCards } from '@/data/repositories/decks'
 import { isGrammar, withGrammar } from '@/domain/grammar'
 import { checkPinyin, suggestPinyin } from '@/domain/pinyin/suggest'
@@ -49,6 +52,14 @@ export function CardForm({ card, target: initialTarget, onTargetChange, onSaved 
   const decks = useDecks()
   const lessons = useLessons()
   const target = decks && lessons ? liveTarget(chosen, decks, lessons) : chosen
+  // The same characters as another card (learned ones too) or a known word: say so, so the word isn't added twice.
+  const others = useLiveQuery(async () => {
+    const [cards, known] = await Promise.all([listActiveCards(), knownHanziSet()])
+    return { cards: new Map(cards.filter((c) => c.id !== card?.id).map((c) => [c.hanzi, c])), known }
+  }, [card?.id])
+  const typed = hanzi.trim()
+  const twin = typed ? others?.cards.get(typed) : undefined
+  const knownWord = !!typed && !twin && !!others?.known.has(typed)
   const [error, setError] = useState<string>()
   const [saving, setSaving] = useState(false)
 
@@ -90,7 +101,22 @@ export function CardForm({ card, target: initialTarget, onTargetChange, onSaved 
 
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-5">
-      <Field label="Chinese" htmlFor="hanzi">
+      <Field
+        label="Chinese"
+        htmlFor="hanzi"
+        hint={
+          (twin || knownWord) && (
+            <p className="mt-1.5 text-sm text-amber-700 dark:text-amber-400" role="status">
+              {twin?.learnedAt ? 'You already learned this word. ' : twin ? 'You already have a card for this word. ' : 'This is in your known words.'}
+              {twin && (
+                <Link to={`/cards/${twin.id}`} className="font-semibold underline">
+                  {twin.learnedAt ? 'Open it to study it again' : 'Open it'}
+                </Link>
+              )}
+            </p>
+          )
+        }
+      >
         <input
           id="hanzi"
           lang="zh-Hant"

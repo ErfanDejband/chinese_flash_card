@@ -30,6 +30,7 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
       'Every card sits in a box. New cards wait in 新, the new-card pool; a few are introduced each day (15 by default).',
       'Each box has its own wait: 1 day in Box 1, then 2, 4, 7 and 14 days. Knew it? The card moves up a box and comes back later (a new card you already know goes straight to Box 2). Forgot? It goes back to Box 1, and you see it again before the session ends.',
       'Only your first answer of the day moves a card, so trying a forgotten card again in the same session does not push it up.',
+      'Knew it again in the last box? The card is learned: it leaves review, and its picture is removed to save space. It still counts when you add words, so you won’t get it twice. Find it under 🎓 Learned below your boxes on Home, where Study again brings it back. Settings → Study can keep such cards in review instead.',
       { demo: 'boxes' },
       'The number of boxes, their waits, the new cards per day and what Forgot does (back to Box 1, or down one box) are in Settings → Study.',
     ],

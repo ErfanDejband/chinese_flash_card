@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
-import { deleteCard, getCard } from '@/data/repositories/cards'
+import { deleteCard, getCard, studyAgain } from '@/data/repositories/cards'
 import { getReviewState } from '@/data/repositories/review'
 import { getSettings } from '@/data/repositories/settings'
 import type { Card, ReviewState } from '@/domain/types'
@@ -35,8 +35,19 @@ function Progress({ card, state, fromClass }: { card: Card; state?: ReviewState;
           : 'Added manually'
   return (
     <div className="mb-6 rounded-2xl border border-line bg-surface p-4 text-sm text-muted">
-      {settings && <p className="mb-1 text-xs font-semibold tracking-wide uppercase">{reviewModeInfo(settings.reviewMode).label}</p>}
-      {state && state.box > 0 ? (
+      {settings && !card.learnedAt && <p className="mb-1 text-xs font-semibold tracking-wide uppercase">{reviewModeInfo(settings.reviewMode).label}</p>}
+      {card.learnedAt ? (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <p className="min-w-0 flex-1">
+            <span className="font-semibold text-ink">🎓 Learned</span> on {shortDateTime(card.learnedAt)} · out of review
+          </p>
+          {settings && (
+            <Button size="sm" variant="secondary" onClick={() => void studyAgain(card.id, settings.reviewMode)}>
+              Study again
+            </Button>
+          )}
+        </div>
+      ) : state && state.box > 0 ? (
         <p>
           <span className="font-semibold text-ink">{boxLabel(state.box)}</span>
           {state.dueOn && <> · next review {state.dueOn <= today ? 'today' : relativeDay(state.dueOn, today)}</>} · reviewed{' '}

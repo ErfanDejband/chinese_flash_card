@@ -142,6 +142,9 @@ function ReviewSession({ entries, settings, plan }: Loaded) {
   const entry = cardId ? byId.get(cardId) : undefined
   const last = lastHistoryEntry(state)
   const stats = sessionStats(state)
+  // Cards that passed the last box this session (their undo token says so).
+  const learnedIds = state.history.flatMap((h) => ((h.undoToken as AnswerUndoToken | undefined)?.learned ? [h.cardId] : []))
+  const justLearned = last && (last.undoToken as AnswerUndoToken | undefined)?.learned ? byId.get(last.cardId)?.card : undefined
   // Sound → Chinese: R plays the word again, before or after the answer is shown.
   const canReplay = settings.reviewMode === 'listening' && speechSupported()
 
@@ -214,6 +217,14 @@ function ReviewSession({ entries, settings, plan }: Loaded) {
               </div>
             ))}
           </dl>
+          {learnedIds.length > 0 && (
+            <Link to="/learned" className="mb-4 w-full max-w-sm rounded-2xl border border-emerald-300 bg-surface px-4 py-3 text-left text-sm hover:bg-sunken dark:border-emerald-800">
+              <span className="font-semibold">🎓 {learnedIds.length === 1 ? '1 card' : `${learnedIds.length} cards`} learned</span>
+              <span className="block text-muted">
+                {learnedIds.length === 1 ? 'It passed the last box, so it leaves review.' : 'They passed the last box, so they leave review.'} See the Learned list →
+              </span>
+            </Link>
+          )}
           <Tip id="review-done" className="mb-4 w-full max-w-sm" />
           {hardest.length > 0 && (
             <section className="mb-4 w-full max-w-sm text-left">
@@ -290,6 +301,11 @@ function ReviewSession({ entries, settings, plan }: Loaded) {
         )}
       </div>
 
+      {justLearned && (
+        <p className="mx-auto mt-1 animate-reveal rounded-full bg-emerald-100 px-4 py-1.5 text-sm font-medium text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200" aria-live="polite">
+          🎓 <span lang="zh-Hant">{justLearned.hanzi}</span> learned: it passed the last box
+        </p>
+      )}
       {entry && (
         <ReviewCard
           key={`${entry.card.id}-${state.history.length}`}

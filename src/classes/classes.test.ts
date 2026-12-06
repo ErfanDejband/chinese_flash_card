@@ -55,7 +55,7 @@ function fakeDrive() {
 const studentDb = new AppDB('student-a')
 const otherDevice = new AppDB('student-b')
 const student = createClassStore(studentDb)
-const tables = (d: AppDB) => [d.cards, d.reviewStates, d.media, d.decks, d.lessons]
+const tables = (d: AppDB) => [d.cards, d.reviewStates, d.media, d.decks, d.lessons, d.knownWords]
 
 beforeEach(async () => {
   await Promise.all([...ALL_TABLES(), ...tables(studentDb), ...tables(otherDevice)].map((t) => t.clear()))
@@ -251,6 +251,38 @@ describe('joining a class', () => {
       ['Lesson 2', 1],
     ])
     expect(Object.keys(opened.body!.pictures)).toHaveLength(1)
+  })
+
+  it('leaves out words the student already learned or knows', async () => {
+    const d = fakeDrive()
+    const t = await teacherClass()
+    const share = await publish(d.drive, t.deckId)
+    await studentDb.knownWords.put({ id: '你好', addedAt: 1, updatedAt: 1 })
+    await studentDb.cards.put({ id: 'mine', hanzi: '謝謝', pinyin: 'xièxie', tags: [], deckId: 'default', source: { type: 'manual' }, createdAt: 1, updatedAt: 1, learnedAt: 2 })
+
+    const plan = await takeLessons(d.read, student, await openClass(d.read, share.manifestId), [t.l1.id, t.l2.id])
+    expect(plan.skippedKnown).toBe(2)
+    const classCards = (await studentDb.cards.toArray()).filter((c) => c.deckId === t.deckId)
+    expect(classCards.filter((c) => c.deletedAt === undefined).map((c) => c.hanzi)).toEqual(['餐廳'])
+    // The left-out card's picture isn't downloaded.
+    expect(await studentDb.media.count()).toBe(0)
+  })
+
+  it('keeps a class card the student learned learned, through the teacher’s updates', async () => {
+    const d = fakeDrive()
+    const t = await teacherClass()
+    const share = await publish(d.drive, t.deckId)
+    await takeLessons(d.read, student, await openClass(d.read, share.manifestId), [t.l1.id])
+    const hello = (await studentDb.cards.get(t.cards[0]!.id))!
+    const { imageId: _picture, ...learned } = hello
+    await studentDb.cards.put({ ...learned, learnedAt: 7000, updatedAt: 7000 })
+
+    await updateCard(t.cards[0]!.id, { hanzi: '你好', pinyin: 'nǐhǎo', meaning: 'hi there' }, undefined, 8000)
+    await publish(d.drive, t.deckId, { now: 9000 })
+    await checkClass(d.read, student, (await studentDb.decks.get(t.deckId))!, 10_000)
+    const row = (await studentDb.cards.get(t.cards[0]!.id))!
+    expect(row).toMatchObject({ learnedAt: 7000, meaning: 'hello' })
+    expect(row.imageId).toBeUndefined()
   })
 
   it('refuses the teacher’s own class', async () => {

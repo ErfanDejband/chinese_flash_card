@@ -137,7 +137,7 @@ export function JoinPage() {
   const [password, setPassword] = useState('')
   const [picked, setPicked] = useState<Set<string>>()
   const [progress, setProgress] = useState<{ done: number; total: number }>()
-  const [added, setAdded] = useState<{ cards: number; deckId: string }>()
+  const [added, setAdded] = useState<{ cards: number; known: number; deckId: string }>()
   const [error, setError] = useState<string>()
 
   useEffect(() => {
@@ -201,7 +201,10 @@ export function JoinPage() {
       <>
         <PageHeader title={manifest.title} back="/decks" />
         <section className="rounded-3xl border border-line bg-surface p-5">
-          <p className="text-lg font-semibold">Added {plural(added.cards, 'card')}.</p>
+          <p className="text-lg font-semibold">
+            Added {plural(added.cards, 'card')}
+            {added.known > 0 && `; ${added.known === 1 ? '1 word' : `${added.known} words`} you already know ${added.known === 1 ? 'was' : 'were'} left out`}.
+          </p>
           <p className="mt-1 text-muted">
             {opened.manifestId ? 'When your teacher adds lessons or fixes cards, they reach you here.' : 'They’re in a deck of their own.'} New cards wait in the new-card
             pool; a few are introduced each day.
@@ -263,7 +266,7 @@ export function JoinPage() {
       const plan = await takeLessons(read, createClassStore(), opened, [...chosen].filter((id) => !taken.has(id)), { onProgress: setProgress })
       await dismissNews(manifest.id, body!.lessons.map((l) => l.id))
       requestSync('review')
-      setAdded({ cards: plan.added.length, deckId: manifest.id })
+      setAdded({ cards: plan.added.length, known: plan.skippedKnown ?? 0, deckId: manifest.id })
     } catch (e) {
       setError(errorText(e))
     } finally {

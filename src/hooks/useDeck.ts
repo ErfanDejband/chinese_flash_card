@@ -1,8 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { loadDeck } from '@/data/repositories/cards'
+import { listLearned, loadDeck } from '@/data/repositories/cards'
 import { getSettings } from '@/data/repositories/settings'
 import type { DeckEntry } from '@/domain/deck'
-import type { AppSettings } from '@/domain/types'
+import type { AppSettings, Card } from '@/domain/types'
 
 /**
  * All active cards with their review state in the practice direction chosen in Settings;
@@ -14,4 +14,9 @@ export function useDeck(): DeckEntry[] | undefined {
 
 export function useSettings(): AppSettings | undefined {
   return useLiveQuery(() => getSettings(), [])
+}
+
+/** Learned cards (passed the last box), most recently learned first; `undefined` while loading. */
+export function useLearnedCards(): Card[] | undefined {
+  return useLiveQuery(() => listLearned(), [])
 }

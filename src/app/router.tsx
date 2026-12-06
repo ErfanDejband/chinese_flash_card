@@ -20,6 +20,7 @@ const wordListImport = async () => ({ Component: (await import('@/features/impor
 const picturesPage = async () => ({ Component: (await import('@/features/pictures/PicturesPage')).PicturesPage })
 const helpPage = async () => ({ Component: (await import('@/features/help/HelpPage')).HelpPage })
 const joinPage = async () => ({ Component: (await import('@/features/classes/JoinPage')).JoinPage })
+const learnedPage = async () => ({ Component: (await import('@/features/learned/LearnedPage')).LearnedPage })
 // Snap and its test page; Transformers.js loads only when the object detector is loaded.
 const snapPage = async () => ({ Component: (await import('@/features/snap/SnapPage')).SnapPage })
 const objectsLab = async () => ({ Component: (await import('@/features/lab/ObjectsLab')).ObjectsLab })
@@ -43,6 +44,7 @@ export const router = createHashRouter([
       { path: 'decks', element: <DecksPage /> },
       { path: 'decks/:deckId', element: <DeckPage /> },
       { path: 'decks/:deckId/:lessonId', element: <LessonPage /> },
+      { path: 'learned', lazy: learnedPage },
       { path: 'join', lazy: joinPage },
       { path: 'join/:classId', lazy: joinPage },
       { path: 'import', lazy: importPage },

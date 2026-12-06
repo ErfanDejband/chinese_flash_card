@@ -10,15 +10,17 @@ import { DEFAULT_MODE } from './cards'
 export function createClassStore(database: AppDB = defaultDb): ClassStore {
   return {
     async local(deckId, cardIds) {
-      const [deck, lessons, inDeck, byId] = await Promise.all([
+      const [deck, lessons, inDeck, byId, known, learned] = await Promise.all([
         database.decks.get(deckId),
         database.lessons.where('deckId').equals(deckId).toArray(),
         database.cards.filter((c) => c.deckId === deckId).toArray(),
         database.cards.bulkGet([...cardIds]),
+        database.knownWords.filter((w) => w.deletedAt === undefined).toArray(),
+        database.cards.filter((c) => c.deletedAt === undefined && c.learnedAt !== undefined && c.deckId !== deckId).toArray(),
       ])
       const cards = new Map<Id, Card>(inDeck.map((c) => [c.id, c]))
       for (const c of byId) if (c) cards.set(c.id, c)
-      return { deck, lessons, cards: [...cards.values()] }
+      return { deck, lessons, cards: [...cards.values()], knownHanzi: new Set([...known.map((w) => w.id), ...learned.map((c) => c.hanzi)]) }
     },
 
     async write(plan, pictures) {

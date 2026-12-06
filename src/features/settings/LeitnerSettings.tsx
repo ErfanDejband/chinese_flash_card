@@ -11,11 +11,13 @@ const numberInput = 'h-11 w-20 rounded-xl border border-line bg-paper px-3 text-
 export function LeitnerSettings({ settings }: { settings: AppSettings }) {
   const [intervals, setIntervals] = useState(settings.leitner.boxes.map((b) => String(b.intervalDays)))
   const [onFail, setOnFail] = useState<LeitnerConfig['onFail']>(settings.leitner.onFail)
+  const [afterLast, setAfterLast] = useState<NonNullable<LeitnerConfig['afterLast']>>(settings.leitner.afterLast ?? 'learned')
   const [newPerDay, setNewPerDay] = useState(String(settings.newPerDay))
   const [saved, setSaved] = useState(false)
 
   const input: SettingsInput = {
-    leitner: { boxes: intervals.map((v) => ({ intervalDays: Number(v) })), onFail },
+    // "learned" is the default, so it isn't written (old settings compare equal).
+    leitner: { boxes: intervals.map((v) => ({ intervalDays: Number(v) })), onFail, ...(afterLast === 'review' ? { afterLast } : {}) },
     newPerDay: Number(newPerDay),
     ttsVoiceURI: settings.ttsVoiceURI,
     reviewMode: settings.reviewMode,
@@ -33,6 +35,7 @@ export function LeitnerSettings({ settings }: { settings: AppSettings }) {
   function resetDefaults() {
     setIntervals(DEFAULT_LEITNER.boxes.map((b) => String(b.intervalDays)))
     setOnFail(DEFAULT_LEITNER.onFail)
+    setAfterLast('learned')
     setNewPerDay(String(DEFAULT_NEW_PER_DAY))
     setSaved(false)
   }
@@ -98,6 +101,29 @@ export function LeitnerSettings({ settings }: { settings: AppSettings }) {
               name="onFail"
               checked={onFail === value}
               onChange={() => edit(setOnFail)(value)}
+              className="size-5 accent-(--color-accent)"
+            />
+            <span>
+              <span className="font-medium">{label}</span> <span className="text-sm text-muted">· {hint}</span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+
+      <fieldset>
+        <legend className="mb-2 font-semibold">When you know a card in the last box</legend>
+        {(
+          [
+            ['learned', 'It’s learned', 'It leaves review and its picture is removed; it still counts when you add words'],
+            ['review', 'Keep reviewing it', `It comes back every ${intervals[intervals.length - 1] || '…'} days`],
+          ] as const
+        ).map(([value, label, hint]) => (
+          <label key={value} className="flex cursor-pointer items-center gap-3 rounded-xl px-1 py-2">
+            <input
+              type="radio"
+              name="afterLast"
+              checked={afterLast === value}
+              onChange={() => edit(setAfterLast)(value)}
               className="size-5 accent-(--color-accent)"
             />
             <span>
