@@ -30,8 +30,10 @@ import { Link } from 'react-router'
 const EXTRA_NEW = 5
 
 function Pill({ children }: { children: ReactNode }) {
-  return <span className="rounded-full bg-sunken px-3 py-1 text-sm font-medium">{children}</span>
+  return <span className="rounded-full bg-sunken px-2.5 py-0.5 text-xs font-medium">{children}</span>
 }
+
+const STRIP = 'flex items-center gap-3 rounded-2xl bg-sunken px-4 py-2 text-sm hover:bg-line'
 
 /** Streak at a glance; the whole strip opens the Progress tab. */
 function StreakStrip() {
@@ -41,12 +43,23 @@ function StreakStrip() {
   const text =
     current === 0 ? 'Start a streak today' : `🔥 ${current}-day streak${reviewedToday ? '' : ' — review today to keep it'}`
   return (
-    <Link to="/progress" className="mb-4 flex items-center gap-3 rounded-2xl bg-sunken px-4 py-2.5 text-sm hover:bg-line">
+    <Link to="/progress" className={STRIP}>
       <span className="min-w-0 flex-1 truncate font-medium">
         {text}
         {best > current && <span className="font-normal text-muted"> · best {best}</span>}
       </span>
       <span className="shrink-0 font-semibold text-accent">Progress →</span>
+    </Link>
+  )
+}
+
+/** Practise learned words (they stay learned), right under the streak. */
+function PractiseStrip({ count, to }: { count: number; to: string }) {
+  if (count === 0) return null
+  return (
+    <Link to={to} className={STRIP}>
+      <span className="min-w-0 flex-1 truncate font-medium">🎓 Practise your {plural(count, 'learned word')}</span>
+      <span className="shrink-0 font-semibold text-accent">Practise →</span>
     </Link>
   )
 }
@@ -109,34 +122,37 @@ export function DashboardPage() {
       <SampleBanner count={samples} />
       <ClassNewsBanner />
       {onboardingReady && onboarding.tourDone && <Checklist ownCards={deck.length - samples - symbols} />}
-      <StreakStrip />
+      <div className="mb-3 flex flex-col gap-2">
+        <StreakStrip />
+        <PractiseStrip count={learnedCount} to={scopedLink('/review', scope, [['practise', 'learned']])} />
+      </div>
 
-      <section data-tour="today" className="rounded-3xl border border-line bg-surface p-5 shadow-sm">
+      <section data-tour="today" className="rounded-3xl border border-line bg-surface p-4 shadow-sm">
         {decks.length > 0 && (
-          <div className="mb-4">
+          <div className="mb-3">
             <ScopePicker scope={scope} decks={decks} lessons={lessons} onChange={saveStudyScope} />
           </div>
         )}
         {toStudy > 0 ? (
           <>
-            <div className="text-6xl font-bold tracking-tight tabular-nums">{toStudy}</div>
-            <div className="text-muted">{toStudy === 1 ? 'card' : 'cards'} to study today</div>
-            <div className="mt-3 flex flex-wrap gap-2">
+            <div className="text-5xl font-bold tracking-tight tabular-nums">{toStudy}</div>
+            <div className="text-sm text-muted">{toStudy === 1 ? 'card' : 'cards'} to study today</div>
+            <div className="mt-2 flex flex-wrap gap-2">
               <Pill>{s.due} due</Pill>
               <Pill>{s.newToday} new</Pill>
             </div>
-            <ButtonLink to={scopedLink('/review', scope)} size="lg" className="mt-5 w-full">
+            <ButtonLink to={scopedLink('/review', scope)} className="mt-4 w-full">
               Start review
             </ButtonLink>
           </>
         ) : (
           <>
-            <div className="text-2xl font-bold">All done for today 🎉</div>
-            <p className="mt-1 text-muted">
+            <div className="text-xl font-bold">All done for today 🎉</div>
+            <p className="mt-1 text-sm text-muted">
               {nextDue ? `Next review ${relativeDay(nextDue, today)}.` : 'No reviews scheduled yet.'}
             </p>
             {extra > 0 && (
-              <ButtonLink to={scopedLink('/review', scope, [['new', String(extra)]])} variant="secondary" className="mt-5 w-full">
+              <ButtonLink to={scopedLink('/review', scope, [['new', String(extra)]])} variant="secondary" className="mt-4 w-full">
                 Learn {plural(extra, 'more new card')}
               </ButtonLink>
             )}
@@ -144,26 +160,18 @@ export function DashboardPage() {
         )}
       </section>
 
-      <section className="mt-8">
-        <div className="mb-2 flex items-baseline justify-between">
-          <h2 className="text-lg font-semibold">Your boxes</h2>
+      <section className="mt-6">
+        <div className="mb-1 flex items-baseline justify-between">
+          <h2 className="text-base font-semibold">Your boxes</h2>
           <span className="text-sm text-muted">{plural(s.total, 'card')}</span>
         </div>
         <BoxesView notStarted={s.notStarted} boxes={s.boxes} query={boxQuery} />
         {/* Left-aligned: the Add card button floats over the right side on phones. */}
-        <div className="mt-4 flex flex-col items-start gap-1 text-sm">
+        <div className="mt-3 flex flex-col items-start gap-1 text-sm">
           {learnedCount > 0 && (
-            <span className="flex flex-wrap items-baseline gap-x-2">
-              <Link to={boxQuery ? `/learned?${boxQuery}` : '/learned'} className="font-semibold text-accent">
-                🎓 {learnedCount} learned →
-              </Link>
-              <span className="text-muted" aria-hidden="true">
-                ·
-              </span>
-              <Link to={scopedLink('/review', scope, [['practise', 'learned']])} className="font-semibold text-accent">
-                Practise
-              </Link>
-            </span>
+            <Link to={boxQuery ? `/learned?${boxQuery}` : '/learned'} className="font-semibold text-accent">
+              🎓 {learnedCount} learned →
+            </Link>
           )}
           {lastBox && lastBox.total > 0 && (
             <span className="text-muted">

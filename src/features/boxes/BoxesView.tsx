@@ -75,7 +75,7 @@ function BoxColumn({ box, total, due, boxCount, linked, compact, face, query }: 
   )
   const className = cn(
     'group flex flex-1 flex-col items-center rounded-xl pb-1 focus-visible:outline-2 focus-visible:outline-accent',
-    compact ? 'min-w-0' : 'min-w-14',
+    compact ? 'min-w-0' : 'min-w-12',
     face !== undefined && 'bg-accent/10',
   )
   if (!linked) return <div className={className}>{content}</div>
@@ -90,7 +90,7 @@ export function BoxesView({ notStarted, boxes, linked = true, highlight, compact
   const count = boxes.length
   const face = (box: number) => (highlight?.box === box ? highlight.face : undefined)
   return (
-    <div className={cn('-mx-1 flex items-end overflow-x-auto px-1 pt-2', compact ? 'gap-1.5' : 'gap-2 sm:gap-4')}>
+    <div className={cn('-mx-1 flex items-end overflow-x-auto px-1 pt-2', compact ? 'gap-1.5' : 'gap-1.5 sm:gap-4')}>
       <BoxColumn box={0} total={notStarted} due={0} boxCount={count} linked={linked} compact={compact} face={face(0)} query={query} />
       <div className="mb-10 h-20 w-px shrink-0 bg-line" aria-hidden="true" />
       {boxes.map((b) => (

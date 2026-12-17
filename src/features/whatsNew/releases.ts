@@ -19,6 +19,15 @@ export interface Release {
  */
 export const RELEASES: readonly Release[] = [
   {
+    id: '2026-12-17.3',
+    title: 'A tidier Home',
+    items: [
+      {
+        text: 'Home is a little more compact, all five boxes fit on a phone screen, and Practise your learned words now sits right under your streak.',
+      },
+    ],
+  },
+  {
     id: '2026-12-17.2',
     title: 'Learn Japanese too',
     items: [
