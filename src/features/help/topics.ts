@@ -78,6 +78,28 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
     links: [{ label: 'Decks', to: '/decks' }],
   },
   {
+    id: 'languages',
+    title: 'Learning Japanese (or Chinese and Japanese)',
+    keywords: 'language languages japanese 日本語 kana hiragana katakana furigana jlpt chinese mandarin teaches learning both voice shift-jis',
+    blocks: [
+      'The app teaches Traditional Chinese and Japanese. Each deck teaches one language: change it under the deck’s name. My cards (cards in no deck) follow Settings → Study → I’m learning, which is also the language new decks start with.',
+      'The language decides how a card is checked, read aloud and imported. Chinese cards have pinyin (and zhuyin if you like); Japanese cards have the reading in kana, never rōmaji. Half-width katakana like ｺｰﾋｰ is saved as コーヒー.',
+      {
+        list: [
+          'AI imports read the page for the deck you add to, and give Japanese words with their kana reading.',
+          'Word lists understand Japanese column names (単語, 読み, 意味, 例文…) and Shift-JIS files.',
+          'Snap names things in the language of My cards.',
+        ],
+      },
+      'Each language has its own voice: Settings → Display & sound → Pronunciation. If no Japanese voice is found on Android, add one under Settings → System → Languages → Text-to-speech.',
+      'Learning both? Keep each language in its own decks, and pick one with the chips on Home to review one language at a time.',
+    ],
+    links: [
+      { label: 'I’m learning', to: '/settings/study' },
+      { label: 'Decks', to: '/decks' },
+    ],
+  },
+  {
     id: 'teachers',
     title: 'For teachers: making lessons for your class',
     keywords: 'teacher class students lesson lessons excel spreadsheet google sheets template paste csv bulk many cards grammar course picture pictures image images',

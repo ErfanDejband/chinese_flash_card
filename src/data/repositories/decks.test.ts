@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { ALL_TABLES, db } from '../db'
 import { createCard, createCards } from './cards'
-import { createDeck, createLesson, deleteDeck, deleteLesson, ensureLessons, listDecks, listLessons, moveCards, moveDeck, moveLesson, updateDeck } from './decks'
+import { createDeck, createLesson, deleteDeck, deleteLesson, ensureLessons, listDecks, listLessons, moveCards, moveDeck, moveLesson, setDeckLanguage, updateDeck } from './decks'
 
 beforeEach(async () => {
   await Promise.all(ALL_TABLES().map((t) => t.clear()))
@@ -114,5 +114,18 @@ describe('moveCards', () => {
     const back = await db.cards.get(ids[1]!)
     expect(back?.deckId).toBe('default')
     expect(back && 'lessonId' in back).toBe(false)
+  })
+})
+
+describe('deck languages', () => {
+  it('write a language only when it isn’t Chinese, and can change it', async () => {
+    const zh = await createDeck('Chinese 101', 1000)
+    const ja = await createDeck('Genki 1', 1001, 'ja')
+    expect(zh).not.toHaveProperty('language')
+    expect((await db.decks.get(ja.id))!.language).toBe('ja')
+    await setDeckLanguage(ja.id, 'zh-Hant', 2000)
+    expect(await db.decks.get(ja.id)).not.toHaveProperty('language')
+    await setDeckLanguage(zh.id, 'ja', 2001)
+    expect(await db.decks.get(zh.id)).toMatchObject({ language: 'ja', updatedAt: 2001 })
   })
 })

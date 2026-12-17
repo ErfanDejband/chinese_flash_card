@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { createLesson, deleteDeck, moveLesson, updateDeck } from '@/data/repositories/decks'
+import { createLesson, deleteDeck, moveLesson, setDeckLanguage, updateDeck } from '@/data/repositories/decks'
 import { summarizeDeck } from '@/domain/deck'
+import { languageOf } from '@/domain/languages'
 import { scopedLink, type StudyScope } from '@/domain/scope'
 import type { Lesson } from '@/domain/types'
 import { useDeck, useSettings } from '@/hooks/useDeck'
@@ -12,6 +13,7 @@ import { saveStudyScope } from '@/lib/studyScope'
 import { Button, ButtonLink } from '@/ui/Button'
 import { plural } from '@/ui/format'
 import { Icon } from '@/ui/icons'
+import { LanguageSelect } from '@/ui/LanguageSelect'
 import { Loading } from '@/ui/Loading'
 import { PageHeader } from '@/ui/PageHeader'
 import { toStudy } from './counts'
@@ -185,6 +187,20 @@ export function DeckPage() {
           </RemovePanel>
         </div>
       )}
+
+      {mode === 'view' &&
+        (joined ? (
+          deck.language && (
+            <p className="mb-4 text-sm text-muted">
+              Teaches {languageOf(deck.language).nativeName} · {languageOf(deck.language).englishName}
+            </p>
+          )
+        ) : (
+          <label className="mb-4 flex flex-wrap items-center gap-2 text-sm text-muted">
+            Teaches
+            <LanguageSelect value={deck.language} onChange={(l) => void setDeckLanguage(deck.id, l)} label="The deck’s language" />
+          </label>
+        ))}
 
       <StudyPanel
         scope={scope}

@@ -23,7 +23,8 @@ export function Reading({ pinyin, hanzi, show, lang = DEFAULT_LANGUAGE, classNam
   const pref = useReadingPref()
   const mode = show ?? pref
   const zhuyin = mode === 'pinyin' || !languageOf(lang).extras.pinyin ? null : toZhuyin(pinyin, hanzi)
-  if (!zhuyin) return <span className={className}>{pinyin}</span>
+  // Readings of other languages carry their language (kana in a Japanese font).
+  if (!zhuyin) return <span className={className} lang={lang === DEFAULT_LANGUAGE ? undefined : lang}>{pinyin}</span>
   return (
     <span className={className}>
       {mode === 'both' && `${pinyin} · `}

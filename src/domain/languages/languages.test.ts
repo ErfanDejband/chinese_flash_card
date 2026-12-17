@@ -73,3 +73,34 @@ describe('the Chinese profile', () => {
     expect(zh.voice.lang).toBe('zh-TW')
   })
 })
+
+describe('the Japanese profile', () => {
+  const ja = languageOf('ja')
+
+  it('is offered and stored as ja', () => {
+    expect(LEARN_LANGS).toEqual(['zh-Hant', 'ja'])
+    expect(learnLang('ja')).toBe('ja')
+    expect(deckLanguage('d', { decks: new Map([['d', { language: 'ja' }]]) })).toBe('ja')
+    expect(deckLanguage(MY_CARDS, { learning: 'ja', decks: new Map() })).toBe('ja')
+    expect(knownWordId('先生', 'ja')).toBe('ja|先生')
+    expect(parseKnownWordId('ja|先生')).toEqual({ word: '先生', lang: 'ja' })
+  })
+
+  it('reads kanji and kana, keeps readings in kana and full-width katakana', () => {
+    for (const s of ['先生', 'これ', 'コーヒー', 'ｺｰﾋｰ', '食べる']) expect(ja.hasScript(s)).toBe(true)
+    for (const s of ['hello', 'ㄅ', '안녕', '']) expect(ja.hasScript(s)).toBe(false)
+    expect(ja.normalizeReading(' せん　せい ')).toBe('せん せい')
+    expect(ja.normalizeReading('ｺｰﾋｰ')).toBe('コーヒー')
+    expect(ja.normalizeTerm(' ｺｰﾋｰ ')).toBe('コーヒー')
+    expect(ja.termKey('ｺｰﾋｰ')).toBe(ja.termKey('コーヒー'))
+    expect(ja.termKey('先 生')).toBe('先生')
+    expect(ja).toMatchObject({ wordsJoined: true, extras: { pinyin: false, traditional: false, zhuyinSymbols: false }, levels: ['N5', 'N4', 'N3', 'N2', 'N1'] })
+  })
+
+  it('finds Japanese voices only', () => {
+    const { match, exclude } = ja.voice
+    const ok = (lang: string) => match.test(lang) && !exclude?.test(lang)
+    expect(['ja-JP', 'ja_JP', 'ja'].every(ok)).toBe(true)
+    expect(['zh-TW', 'en-US', 'jv-ID'].some(ok)).toBe(false)
+  })
+})

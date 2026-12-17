@@ -1,16 +1,21 @@
+import type { LanguageProfile } from '@/domain/languages'
 import { defaultChoice, type LearnerLevel, type ObjectWords, type WordChoice } from './tasks'
 
 /** Why a word can't be kept: it is already a card, or the learner marked it as known. */
 export type Taken = 'in-deck' | 'known'
 
 export interface SnapContext {
+  /** Duplicate keys (`termKey`) of the words already cards / marked known. */
   inDeck: ReadonlySet<string>
   known: ReadonlySet<string>
+  /** The words' language: its duplicate key and levels; Chinese when missing. */
+  lang?: Pick<LanguageProfile, 'termKey' | 'levels'>
 }
 
 export function takenReason(word: Pick<WordChoice, 'hanzi'>, ctx: SnapContext): Taken | undefined {
-  if (ctx.inDeck.has(word.hanzi)) return 'in-deck'
-  if (ctx.known.has(word.hanzi)) return 'known'
+  const key = ctx.lang ? ctx.lang.termKey(word.hanzi) : word.hanzi
+  if (ctx.inDeck.has(key)) return 'in-deck'
+  if (ctx.known.has(key)) return 'known'
   return undefined
 }
 
@@ -20,7 +25,7 @@ export function takenReason(word: Pick<WordChoice, 'hanzi'>, ctx: SnapContext): 
  */
 export function preselect(words: readonly WordChoice[], learner: LearnerLevel, ctx: SnapContext): number[] {
   if (!words.length) return []
-  const preferred = defaultChoice(words, learner)
+  const preferred = defaultChoice(words, learner, ctx.lang?.levels)
   if (!takenReason(words[preferred]!, ctx)) return [preferred]
   const free = words.findIndex((w) => !takenReason(w, ctx))
   return free >= 0 ? [free] : []

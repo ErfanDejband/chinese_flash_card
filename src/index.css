@@ -17,6 +17,8 @@
   --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', sans-serif;
   /* System CJK fonts first (Android ships Noto Sans CJK), so text renders offline. */
   --font-cjk: 'Noto Sans CJK TC', 'Noto Sans TC', 'Source Han Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+  /* Japanese glyph shapes differ from Taiwan's (直, 骨, 関): Japanese fonts for Japanese text. */
+  --font-ja: 'Noto Sans CJK JP', 'Noto Sans JP', 'Source Han Sans JP', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', 'Meiryo', sans-serif;
 
   --animate-reveal: reveal 180ms ease-out;
   @keyframes reveal {
@@ -74,4 +76,8 @@ body {
 
 :lang(zh-Hant) {
   font-family: var(--font-cjk);
+}
+
+:lang(ja) {
+  font-family: var(--font-ja);
 }

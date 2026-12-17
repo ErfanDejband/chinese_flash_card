@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { createDeck, moveDeck } from '@/data/repositories/decks'
+import { learnLang, type LearnLang } from '@/domain/languages'
 import { MY_CARDS } from '@/domain/library'
 import type { Deck } from '@/domain/types'
 import { useDeck, useSettings } from '@/hooks/useDeck'
@@ -10,6 +11,7 @@ import { useToday } from '@/hooks/useToday'
 import { Button, ButtonLink } from '@/ui/Button'
 import { plural } from '@/ui/format'
 import { Icon } from '@/ui/icons'
+import { LanguageSelect } from '@/ui/LanguageSelect'
 import { Loading } from '@/ui/Loading'
 import { PageHeader } from '@/ui/PageHeader'
 import { toStudy } from './counts'
@@ -59,6 +61,7 @@ export function DecksPage() {
   const today = useToday()
   const navigate = useNavigate()
   const [adding, setAdding] = useState(false)
+  const [newLang, setNewLang] = useState<LearnLang>()
   const news = useClassNews()
   // Joined classes are looked at when Decks opens (at most every few hours).
   useEffect(() => void checkClasses(), [])
@@ -68,7 +71,7 @@ export function DecksPage() {
   const myCards = cardsIn(MY_CARDS)
 
   async function add(title: string) {
-    const deck = await createDeck(title)
+    const deck = await createDeck(title, Date.now(), newLang ?? learnLang(settings!.learning))
     navigate(`/decks/${deck.id}`)
   }
 
@@ -96,8 +99,12 @@ export function DecksPage() {
         </div>
 
         {adding && (
-          <div className="mb-3">
+          <div className="mb-3 flex flex-col gap-2">
             <TitleForm placeholder="Deck name, e.g. Book 2 or Chinese 101" submit="Create" onSubmit={(t) => void add(t)} onCancel={() => setAdding(false)} />
+            <label className="flex flex-wrap items-center gap-2 text-sm text-muted">
+              Teaches
+              <LanguageSelect value={newLang ?? settings.learning} onChange={setNewLang} label="The deck’s language" />
+            </label>
           </div>
         )}
 

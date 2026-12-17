@@ -41,26 +41,96 @@ const EXACT: [ColumnRole, number, string[]][] = [
   [
     'hanzi',
     2,
-    ['hanzi', 'chinese', 'characters', 'character', 'chars', 'vocab', 'vocabulary', 'headword', 'expression', 'chinese word', '漢字', '汉字', '中文', '生詞', '生词', '詞', '词', '詞語', '词语', '單詞', '单词', '單字', '单字', '生字', '字詞', '字词', '詞彙', '词汇', '字'],
+    [
+      'hanzi',
+      'chinese',
+      'characters',
+      'character',
+      'chars',
+      'vocab',
+      'vocabulary',
+      'headword',
+      'expression',
+      'chinese word',
+      '漢字',
+      '汉字',
+      '中文',
+      '生詞',
+      '生词',
+      '詞',
+      '词',
+      '詞語',
+      '词语',
+      '單詞',
+      '单词',
+      '單字',
+      '单字',
+      '生字',
+      '字詞',
+      '字词',
+      '詞彙',
+      '词汇',
+      '字',
+      // Japanese lists.
+      'japanese',
+      'kanji',
+      'japanese word',
+      '日本語',
+      '単語',
+      '語彙',
+      '言葉',
+      'ことば',
+      '語',
+    ],
   ],
   ['hanzi', 1, ['simplified', 'simplified chinese', 'simp', '簡體', '简体', '簡體字', '简体字']],
   ['hanzi', 0, ['word', 'front', 'term', 'question']],
-  ['pinyin', 2, ['pinyin', 'reading', 'pronunciation', '拼音', '發音', '发音', '讀音', '读音']],
+  ['pinyin', 2, ['pinyin', 'reading', 'pronunciation', '拼音', '發音', '发音', '讀音', '读音', 'kana', 'furigana', 'hiragana', 'yomi', '読み', 'よみ', '読み方', '読みがな', 'ふりがな', 'かな', '仮名']],
   [
     'meaning',
     2,
-    ['meaning', 'meanings', 'english', 'translation', 'definition', 'definitions', 'gloss', '意思', '英文', '翻譯', '翻译', '解釋', '解释', '意義', '意义', '釋義', '释义', '詞義', '词义', '定義', '定义'],
+    [
+      'meaning',
+      'meanings',
+      'english',
+      'translation',
+      'definition',
+      'definitions',
+      'gloss',
+      '意思',
+      '英文',
+      '翻譯',
+      '翻译',
+      '解釋',
+      '解释',
+      '意義',
+      '意义',
+      '釋義',
+      '释义',
+      '詞義',
+      '词义',
+      '定義',
+      '定义',
+      '意味',
+      '英語',
+      '英訳',
+      '訳',
+    ],
   ],
   ['meaning', 0, ['back', 'answer']],
-  ['example', 2, ['example', 'examples', 'example sentence', 'sentence', 'sentences', '例句', '句子']],
-  ['examplePinyin', 2, ['example pinyin', 'sentence pinyin', 'example reading', '例句拼音']],
-  ['exampleMeaning', 2, ['example meaning', 'example translation', 'example english', 'sentence meaning', 'sentence translation', '例句意思', '例句翻譯', '例句翻译', '例句英文']],
-  ['tags', 2, ['tags', 'tag', 'labels', '標籤', '标签']],
+  ['example', 2, ['example', 'examples', 'example sentence', 'sentence', 'sentences', '例句', '句子', '例文']],
+  ['examplePinyin', 2, ['example pinyin', 'sentence pinyin', 'example reading', '例句拼音', '例文の読み', '例文読み']],
+  [
+    'exampleMeaning',
+    2,
+    ['example meaning', 'example translation', 'example english', 'sentence meaning', 'sentence translation', '例句意思', '例句翻譯', '例句翻译', '例句英文', '例文の意味', '例文の訳', '例文訳'],
+  ],
+  ['tags', 2, ['tags', 'tag', 'labels', '標籤', '标签', 'タグ']],
   // Exact names only: a row like "Lesson 1" is a heading inside a list, not a column name.
   ['lesson', 2, ['lesson', 'lessons', 'lesson name', 'lesson title', 'lesson no', 'lesson number', 'unit', 'chapter', '課', '课', '課次', '课次', '課名', '第幾課', '第几课', '課別', '單元', '单元', '單元名稱', '章', '章節', '章节']],
   ['type', 2, ['type', 'kind', 'card type', '類型', '类型', '種類', '种类', '類別', '类别']],
-  ['image', 2, ['image', 'images', 'picture', 'pictures', 'photo', 'photos', 'pic', 'img', 'image file', 'picture file', '圖片', '图片', '圖', '图', '照片', '圖像', '图像', '插圖', '插图']],
-  ['notes', 2, ['notes', 'note', 'remarks', 'comment', 'comments', 'part of speech', 'pos', 'measure word', '備註', '备注', '筆記', '笔记', '詞性', '词性', '量詞', '量词']],
+  ['image', 2, ['image', 'images', 'picture', 'pictures', 'photo', 'photos', 'pic', 'img', 'image file', 'picture file', '圖片', '图片', '圖', '图', '照片', '圖像', '图像', '插圖', '插图', '画像', '写真', 'イラスト']],
+  ['notes', 2, ['notes', 'note', 'remarks', 'comment', 'comments', 'part of speech', 'pos', 'measure word', '備註', '备注', '筆記', '笔记', '詞性', '词性', '量詞', '量词', '品詞', '備考', 'メモ']],
   ['ignore', 2, ['guid', 'id', 'notetype', 'note type', 'deck', 'audio', 'sound', 'zhuyin', 'bopomofo', '注音', '序號', '编号']],
 ]
 
@@ -68,15 +138,15 @@ const BY_NAME = new Map(EXACT.flatMap(([role, rank, names]) => names.map((name) 
 
 /** Looser matches for names like "English meaning" or "Pinyin (with tones)", checked in order. */
 const CONTAINS: [ColumnRole, RegExp][] = [
-  ['examplePinyin', /(example|sentence|例句).*(pinyin|拼音)|(pinyin|拼音).*(example|sentence|例句)/],
-  ['exampleMeaning', /(example|sentence|例句).*(meaning|english|translation|意思|翻|英文)|(meaning|english|translation).*(example|sentence)/],
-  ['example', /example|sentence|例句/],
-  ['pinyin', /pinyin|拼音/],
+  ['examplePinyin', /(example|sentence|例句|例文).*(pinyin|拼音|reading|読み|kana)|(pinyin|拼音).*(example|sentence|例句)/],
+  ['exampleMeaning', /(example|sentence|例句|例文).*(meaning|english|translation|意思|翻|英文|意味|訳)|(meaning|english|translation).*(example|sentence)/],
+  ['example', /example|sentence|例句|例文/],
+  ['pinyin', /pinyin|拼音|furigana|読み|ふりがな/],
   ['tags', /\btags?\b|標籤|标签/],
   ['image', /\b(image|picture|photo)s?\b|圖片|图片|照片/],
   ['notes', /\bnotes?\b|備註|备注/],
-  ['meaning', /english|meaning|translation|definition|意思|英文|翻譯|翻译/],
-  ['hanzi', /chinese|hanzi|character|traditional|漢字|汉字|中文|繁/],
+  ['meaning', /english|meaning|translation|definition|意思|英文|翻譯|翻译|意味/],
+  ['hanzi', /chinese|hanzi|character|traditional|漢字|汉字|中文|繁|japanese|kanji|日本語|単語/],
 ]
 
 const normName = (name: string) =>
@@ -103,12 +173,16 @@ export function roleFromName(name: string): NamedRole | undefined {
 interface ColumnStats {
   /** Share of rows with something in this column. */
   filled: number
-  /** Shares of the non-empty cells: with Han characters, pinyin-like, words (lowercase letters) without Han, only digits. */
+  /**
+   * Shares of the non-empty cells: with Han characters, kana without Han (a Japanese reading or kana word),
+   * pinyin-like, words (lowercase letters) without Han, only digits.
+   */
   han: number
+  kana: number
   pinyin: number
   words: number
   numeric: number
-  /** Han characters per non-empty cell. */
+  /** Han characters and kana per non-empty cell. */
   avgHan: number
   /** Share of the non-empty cells that name a picture (a workbook picture or an image file name). */
   pictures: number
@@ -116,11 +190,14 @@ interface ColumnStats {
 
 const SAMPLE_ROWS = 300
 const HAN_G = /\p{Script=Han}/gu
+const KANA = /[\p{Script=Hiragana}\p{Script=Katakana}]/u
+const KANA_G = /[\p{Script=Hiragana}\p{Script=Katakana}]/gu
 const WORDS = /\p{Ll}{2}/u
 
 function columnStats(rows: string[][], col: number): ColumnStats {
   let filled = 0
   let han = 0
+  let kana = 0
   let pinyin = 0
   let words = 0
   let numeric = 0
@@ -132,10 +209,10 @@ function columnStats(rows: string[][], col: number): ColumnStats {
     filled++
     if (isPictureRef(cell.split('\n')[0]!)) pictures++
     const hanCount = cell.match(HAN_G)?.length ?? 0
-    if (hanCount) {
-      han++
-      hanChars += hanCount
-    } else if (WORDS.test(cell)) words++
+    hanChars += hanCount + (cell.match(KANA_G)?.length ?? 0)
+    if (hanCount) han++
+    else if (KANA.test(cell)) kana++
+    else if (WORDS.test(cell)) words++
     if (looksLikePinyin(cell)) pinyin++
     if (/^[\d\s.,:-]+$/.test(cell)) numeric++
   }
@@ -143,6 +220,7 @@ function columnStats(rows: string[][], col: number): ColumnStats {
   return {
     filled: rows.length ? filled / rows.length : 0,
     han: share(han),
+    kana: share(kana),
     pinyin: share(pinyin),
     words: share(words),
     numeric: share(numeric),
@@ -206,12 +284,16 @@ export function guessRoles(table: ParsedTable): ColumnRole[] {
   // Content: pictures (before the words: `apple.jpg` would read as a meaning).
   for (const i of free()) if (stats[i]!.pictures >= 0.5) roles[i] = 'image'
 
-  // Content: characters and example.
+  // Content: characters and example. Japanese words may be kana only (これ, コーヒー): a list without a
+  // column mostly in Han characters takes its leftmost kanji-or-kana column.
   if (!taken('hanzi')) {
     const cands = free().filter((i) => stats[i]!.han >= 0.5)
     if (cands.length) {
       const shortest = Math.min(...cands.map((i) => stats[i]!.avgHan))
       roles[cands.find((i) => stats[i]!.avgHan <= shortest * 2 + 0.5)!] = 'hanzi'
+    } else {
+      const kanaWords = free().find((i) => stats[i]!.han > 0 && stats[i]!.han + stats[i]!.kana >= 0.5)
+      if (kanaWords !== undefined) roles[kanaWords] = 'hanzi'
     }
   }
   const hanziCol = roles.indexOf('hanzi')
@@ -219,6 +301,12 @@ export function guessRoles(table: ParsedTable): ColumnRole[] {
     const longer = free().find((i) => stats[i]!.han >= 0.5 && stats[i]!.avgHan >= Math.max(4, stats[hanziCol]!.avgHan * 2))
     if (longer !== undefined) roles[longer] = 'example'
   }
+
+  // A Japanese reading: kana without kanji, next to the words (shortest first, so the example's reading comes second).
+  const kanaCols = hanziCol >= 0 ? free().filter((i) => stats[i]!.kana >= 0.5 && stats[i]!.han < 0.5) : []
+  kanaCols.sort((a, b) => stats[a]!.avgHan - stats[b]!.avgHan || a - b)
+  if (!taken('pinyin') && kanaCols.length) roles[kanaCols.shift()!] = 'pinyin'
+  if (!taken('examplePinyin') && roles.includes('example') && kanaCols.length) roles[kanaCols.shift()!] = 'examplePinyin'
 
   // Pinyin: the reading of the characters (even without tone marks), else pinyin-like text.
   const best = (score: (i: number) => number) => {

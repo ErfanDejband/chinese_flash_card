@@ -2,7 +2,7 @@
  * A language a deck teaches. The id is a BCP 47 tag, used as-is in `lang=` (fonts, screen readers).
  * Chinese is Traditional, as used in Taiwan.
  */
-export type LearnLang = 'zh-Hant'
+export type LearnLang = 'zh-Hant' | 'ja'
 
 /** How to find a speech-synthesis voice for the language. */
 export interface VoiceRule {
@@ -14,6 +14,24 @@ export interface VoiceRule {
   prefer: readonly RegExp[]
   /** `utterance.lang` when no voice was found. */
   lang: string
+  /** What the language is called for voices: Mandarin. */
+  name: string
+  /** A short phrase to test a voice with. */
+  sample: string
+}
+
+/** How the card fields are called and hinted for the language. */
+export interface LanguageLabels {
+  /** The word field: Chinese. */
+  term: string
+  /** The written word, short (a column of a word list): Characters. */
+  word: string
+  /** The reading field: Pinyin. */
+  reading: string
+  termPlaceholder: string
+  readingPlaceholder: string
+  /** A grammar pattern as an example: 雖然…但是…. */
+  grammarPlaceholder: string
 }
 
 /** Features only some languages have. */
@@ -44,10 +62,13 @@ export interface LanguageProfile {
   wordsJoined: boolean
   /** The stored form of a reading. */
   normalizeReading(reading: string): string
+  /** The stored form of a written word or sentence (Japanese: full-width katakana). */
+  normalizeTerm(term: string): string
   /** The key two words are the same by, for duplicate checks. */
   termKey(term: string): string
   voice: VoiceRule
   /** Word levels from easiest to hardest, as Snap's AI estimates them. */
   levels: readonly string[]
+  labels: LanguageLabels
   extras: LanguageExtras
 }

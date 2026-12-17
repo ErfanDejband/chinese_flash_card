@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { loadSimplifiedDetector, loadToTraditional } from '@/import/extract/traditional'
+import { languageOf } from '@/domain/languages'
 import { guessRoles } from './columns'
 import { ANKI_BASIC, ANKI_EXPORT, EXCEL_SEMICOLON, PLECO_EXPORT, QUIZLET_TAB } from './fixtures'
 import { parseTable } from './formats'
@@ -156,5 +157,22 @@ describe('buildDrafts', () => {
     expect(first.drafts).toHaveLength(5000)
     expect(again.counts['no-pinyin']).toBe(5000)
     expect(performance.now() - started).toBeLessThan(10_000)
+  })
+})
+
+describe('buildDrafts: a Japanese list', () => {
+  const ja = languageOf('ja')
+
+  it('keeps kana words, fills no pinyin, flags no Simplified and finds duplicates by their written form', async () => {
+    const isSimplified = await loadSimplifiedDetector()
+    const text = '単語\t読み\t意味\nこれ\tこれ\tthis\n学校\tがっこう\tschool\nｺｰﾋｰ\tｺｰﾋｰ\tcoffee\n猫\t\tcat\n犬\tいぬ\tdog\n'
+    const { drafts, rows } = build(text, {}, { language: ja, isSimplified, existingHanzi: new Set([ja.termKey('犬')]) })
+    expect(drafts.map((d) => [d.hanzi, d.pinyin, d.meaning])).toEqual([
+      ['これ', 'これ', 'this'],
+      ['学校', 'がっこう', 'school'],
+      ['コーヒー', 'コーヒー', 'coffee'],
+      ['猫', '', 'cat'],
+    ])
+    expect(rows.flatMap((r) => r.issues)).toEqual(['duplicate-existing'])
   })
 })

@@ -14,6 +14,7 @@ import { TargetSelect } from '@/features/decks/TargetSelect'
 import { liveTarget, targetFromParams, targetQuery, type Target } from '@/features/decks/target'
 import { useAiSettings, useFreeQuota, useSignInStatus } from '@/hooks/useBrowser'
 import { useDecks, useLessons } from '@/hooks/useDecks'
+import { useLanguages } from '@/hooks/useLanguages'
 import { activeProviderConfig } from '@/lib/aiConfig'
 import { startOpenRouterSignIn } from '@/lib/openrouterSignIn'
 import { Button, ButtonLink } from '@/ui/Button'
@@ -65,6 +66,8 @@ export function ImportPage() {
   const target: Target = decks && lessons ? liveTarget(targetFromParams(params), decks, lessons) : targetFromParams(params)
   const query = targetQuery(target)
   const withTarget = (path: string) => (query ? `${path}${path.includes('?') ? '&' : '?'}${query}` : path)
+  // Chinese talks about characters and pinyin; other languages about the word and its reading.
+  const pinyin = useLanguages()?.ofDeck(target.deckId).extras.pinyin ?? true
 
   async function onFiles(files: File[] | (() => Promise<File[]>), demo = false) {
     setLoading(true)
@@ -154,7 +157,7 @@ export function ImportPage() {
       )}
 
       <nav aria-label="Ways to add cards" className="mb-6 divide-y divide-line overflow-hidden rounded-3xl border border-line bg-surface">
-        <Way to={withTarget('/cards/new')} icon="pencil" title="Type a card" note="Characters, pinyin and meaning; a picture if you like." />
+        <Way to={withTarget('/cards/new')} icon="pencil" title="Type a card" note={pinyin ? 'Characters, pinyin and meaning; a picture if you like.' : 'The word, its reading and meaning; a picture if you like.'} />
         <Way to={withTarget('/import/list?paste=1')} icon="cards" title="Paste from a spreadsheet" note="Copy the rows in Excel or Google Sheets and paste them. No AI needed." />
         <Way to={withTarget('/import/list')} icon="upload" title="Open a word list file" note="Excel, CSV, or an Anki, Pleco or Quizlet export. No AI needed." />
       </nav>
@@ -162,8 +165,9 @@ export function ImportPage() {
       <h2 className="mb-2 text-lg font-semibold">From a PDF or photos, with AI</h2>
       <section className="mb-6 rounded-3xl border border-line bg-surface p-5">
         <p className="mb-4 text-sm text-muted">
-          Choose a PDF, or photos / screenshots of your course pages. The AI reads each page you pick, finds the vocabulary (characters,
-          pinyin, meaning and picture) and fills in characters that are missing. You check every card before anything is added.
+          Choose a PDF, or photos / screenshots of your course pages. The AI reads each page you pick, finds the vocabulary (
+          {pinyin ? 'characters, pinyin, meaning and picture' : 'the word, its reading, meaning and picture'}) and fills in characters that are
+          missing. You check every card before anything is added.
         </p>
         {problems.length > 0 ? (
           <div className="mb-4 rounded-xl bg-amber-100 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">

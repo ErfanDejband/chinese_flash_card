@@ -7,6 +7,7 @@ import { PRACTICE_SIZE } from '@/domain/session/plan'
 import { matchesQuery } from '@/domain/search'
 import { useLearnedCards, useSettings } from '@/hooks/useDeck'
 import { useDecks } from '@/hooks/useDecks'
+import { useLanguages } from '@/hooks/useLanguages'
 import { Button, ButtonLink } from '@/ui/Button'
 import { mediumDate, plural } from '@/ui/format'
 import { Hanzi } from '@/ui/Hanzi'
@@ -27,6 +28,7 @@ export function LearnedPage() {
   const learned = useLearnedCards()
   const settings = useSettings()
   const decks = useDecks()
+  const languages = useLanguages()
   const [query, setQuery] = useState('')
   const [limit, setLimit] = useState(PAGE)
   const [back, setBack] = useState<string[]>([])
@@ -105,8 +107,10 @@ export function LearnedPage() {
             <li key={card.id} className="flex items-center gap-3 px-2 py-2">
               <Link to={`/cards/${card.id}`} className="min-w-0 flex-1 rounded-xl hover:bg-sunken">
                 <div className="flex items-baseline gap-2">
-                  <Hanzi className="text-xl font-medium">{card.hanzi}</Hanzi>
-                  <Reading pinyin={card.pinyin} hanzi={card.hanzi} className="truncate text-muted" />
+                  <Hanzi lang={languages?.ofCard(card).id} className="text-xl font-medium">
+                    {card.hanzi}
+                  </Hanzi>
+                  <Reading pinyin={card.pinyin} hanzi={card.hanzi} lang={languages?.ofCard(card).id} className="truncate text-muted" />
                 </div>
                 <div className="truncate text-sm text-muted">
                   {card.meaning ? `${card.meaning} · ` : ''}learned {mediumDate(toLocalDate(new Date(card.learnedAt!)))}

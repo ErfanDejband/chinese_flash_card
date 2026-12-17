@@ -1,4 +1,5 @@
 import { newId } from '@/domain/ids'
+import { DEFAULT_LANGUAGE, type LearnLang } from '@/domain/languages'
 import { byOrder, isActive, MY_CARDS, nextOrder, titleKey } from '@/domain/library'
 import type { Card, Deck, Id, Lesson } from '@/domain/types'
 import { db } from '../db'
@@ -24,12 +25,28 @@ export async function listLessons(deckId?: Id): Promise<Lesson[]> {
   return rows.filter(isActive).sort(byOrder)
 }
 
-export async function createDeck(title: string, now = Date.now()): Promise<Deck> {
+/** A new deck teaching `language` (Chinese, the default, isn't written: builds before languages read it the same). */
+export async function createDeck(title: string, now = Date.now(), language: LearnLang = DEFAULT_LANGUAGE): Promise<Deck> {
   return db.transaction('rw', db.decks, async () => {
-    const deck: Deck = { id: newId(), title: clean(title) || 'New deck', order: nextOrder(await listDecks()), createdAt: now, updatedAt: now }
+    const deck: Deck = {
+      id: newId(),
+      title: clean(title) || 'New deck',
+      ...(language !== DEFAULT_LANGUAGE ? { language } : {}),
+      order: nextOrder(await listDecks()),
+      createdAt: now,
+      updatedAt: now,
+    }
     await db.decks.add(deck)
     return deck
   })
+}
+
+/** The language a deck teaches: its cards are checked, spoken and imported as this language. */
+export async function setDeckLanguage(id: Id, language: LearnLang, now = Date.now()): Promise<void> {
+  const deck = await getDeck(id)
+  if (!deck) return
+  const { language: _old, ...rest } = deck
+  await db.decks.put({ ...rest, ...(language !== DEFAULT_LANGUAGE ? { language } : {}), updatedAt: now })
 }
 
 export async function updateDeck(id: Id, fields: { title?: string; description?: string }, now = Date.now()): Promise<void> {

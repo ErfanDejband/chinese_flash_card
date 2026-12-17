@@ -1,3 +1,4 @@
+import { languageOf } from '@/domain/languages'
 import { DEFAULT_REVIEW_MODE, isReviewMode } from '@/domain/leitner/config'
 import type { ReviewMode } from '@/domain/types'
 
@@ -26,7 +27,12 @@ export const REVIEW_MODE_INFO: Record<ReviewMode, ReviewModeInfo> = {
   },
 }
 
-/** The description of `mode`; a direction this build doesn't know falls back to the default one. */
-export function reviewModeInfo(mode: string): ReviewModeInfo {
-  return REVIEW_MODE_INFO[isReviewMode(mode) ? mode : DEFAULT_REVIEW_MODE]
+/**
+ * The description of `mode`; a direction this build doesn't know falls back to the default one. The
+ * label names `language` (`AppSettings.learning`, Chinese by default): Picture → Japanese.
+ */
+export function reviewModeInfo(mode: string, language?: string): ReviewModeInfo {
+  const info = REVIEW_MODE_INFO[isReviewMode(mode) ? mode : DEFAULT_REVIEW_MODE]
+  const name = languageOf(language).englishName
+  return name === 'Chinese' ? info : { ...info, label: info.label.replace('Chinese', name) }
 }

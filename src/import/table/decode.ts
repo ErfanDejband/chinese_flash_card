@@ -1,6 +1,9 @@
-/** Bytes of a word-list file → text. Other apps and Excel write UTF-8, UTF-16 ("Unicode text") or, in Taiwan, Big5. */
+/**
+ * Bytes of a word-list file → text. Other apps and Excel write UTF-8, UTF-16 ("Unicode text") or a local
+ * code page: Big5 in Taiwan, GBK in mainland China, Shift-JIS in Japan.
+ */
 
-export type TextEncodingName = 'utf-8' | 'utf-16le' | 'utf-16be' | 'big5' | 'gb18030'
+export type TextEncodingName = 'utf-8' | 'utf-16le' | 'utf-16be' | 'big5' | 'gb18030' | 'shift_jis'
 
 export interface DecodedText {
   text: string
@@ -8,6 +11,10 @@ export interface DecodedText {
 }
 
 const HAN = /\p{Script=Han}/u
+/** Full-width kana: common in Japanese text, rare in Chinese text read with the wrong table. */
+const KANA = /[\u3041-\u3096\u30A1-\u30FA]/u
+/** Half-width katakana: what Big5 or GBK bytes turn into when read as Shift-JIS. */
+const HALF_KANA = /[\uFF61-\uFF9F]/u
 
 /**
  * Frequent characters in both scripts. A legacy encoding read with the wrong table still gives
@@ -43,21 +50,23 @@ function utf16WithoutBom(bytes: Uint8Array): TextEncodingName | undefined {
 function score(text: string): number {
   let han = 0
   let common = 0
+  let kana = 0
   let bad = 0
   for (const c of text) {
-    if (c === '\uFFFD') bad++
+    if (c === '\uFFFD' || HALF_KANA.test(c)) bad++
     else if (HAN.test(c)) {
       han++
       if (COMMON.has(c)) common++
-    }
+    } else if (KANA.test(c)) kana++
   }
-  return han + 2 * common - 5 * bad
+  return han + 2 * common + 2 * kana - 5 * bad
 }
 
 /**
  * UTF-8 by default; a UTF-16 BOM (or UTF-16 zero bytes) decodes as UTF-16. When UTF-8 gives
- * replacement characters, Big5 (Taiwan Excel) and GB18030 are tried and the reading with the
- * most (and most frequent) Han characters and the fewest U+FFFD wins. Ties keep the earlier one.
+ * replacement characters, Big5 (Taiwan Excel), GB18030 and Shift-JIS are tried and the reading with
+ * the most (and most frequent) Han characters and kana and the fewest U+FFFD and half-width katakana
+ * wins. Ties keep the earlier one.
  */
 export function decodeText(bytes: Uint8Array): DecodedText {
   if (bytes[0] === 0xff && bytes[1] === 0xfe) return { text: decode(bytes, 'utf-16le'), encoding: 'utf-16le' }
@@ -70,7 +79,7 @@ export function decodeText(bytes: Uint8Array): DecodedText {
 
   let best: DecodedText = { text: utf8, encoding: 'utf-8' }
   let bestScore = score(utf8)
-  for (const encoding of ['big5', 'gb18030'] as const) {
+  for (const encoding of ['big5', 'gb18030', 'shift_jis'] as const) {
     const text = decode(bytes, encoding)
     const s = score(text)
     if (s > bestScore) {
@@ -87,4 +96,5 @@ export const ENCODING_LABEL: Record<TextEncodingName, string> = {
   'utf-16be': 'UTF-16',
   big5: 'Big5',
   gb18030: 'GBK',
+  shift_jis: 'Shift-JIS',
 }

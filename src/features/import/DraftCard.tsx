@@ -97,8 +97,8 @@ export function DraftCard({ draft, reading = false, lang = languageOf(DEFAULT_LA
             value={hanzi}
             onChange={(e) => setHanzi(e.target.value)}
             onBlur={() => void saveHanzi(hanzi)}
-            placeholder="Characters"
-            aria-label="Characters"
+            placeholder={lang.labels.word}
+            aria-label={lang.labels.word}
           />
           <div className="flex gap-2">
             <input
@@ -110,8 +110,8 @@ export function DraftCard({ draft, reading = false, lang = languageOf(DEFAULT_LA
                 setPinyin(next)
                 save({ pinyin: next })
               }}
-              placeholder="Pinyin"
-              aria-label="Pinyin"
+              placeholder={lang.labels.reading}
+              aria-label={lang.labels.reading}
               autoCapitalize="none"
               spellCheck={false}
             />

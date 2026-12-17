@@ -19,6 +19,20 @@ export interface Release {
  */
 export const RELEASES: readonly Release[] = [
   {
+    id: '2026-12-17.2',
+    title: 'Learn Japanese too',
+    items: [
+      {
+        text: 'You can now learn Japanese: choose 日本語 in Settings → Study → I’m learning, or give one deck its own language. Japanese cards keep the reading in kana, and AI imports, word lists and Snap work in Japanese.',
+        to: '/settings/study',
+      },
+      {
+        text: 'Each language has its own voice in Settings → Display & sound.',
+        to: '/settings/display',
+      },
+    ],
+  },
+  {
     id: '2026-12-17',
     title: 'Practise learned words',
     items: [

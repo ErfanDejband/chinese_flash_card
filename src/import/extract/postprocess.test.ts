@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { BOOK2_P5_REPLY } from '../ai/fixtures'
 import { parseModelJson, validateItems } from '../ai/parse'
 import type { ExtractedItem } from '../types'
+import { languageOf } from '@/domain/languages'
 import { postprocess, type PostprocessContext } from './postprocess'
 
 const item = (overrides: Partial<ExtractedItem>): ExtractedItem => ({
@@ -84,5 +85,27 @@ describe('postprocess', () => {
   it('flags low confidence and keeps sentences spaced', () => {
     const [d] = postprocess([item({ kind: 'sentence', hanzi: '我是 老師。', pinyin: 'Wǒ shì lǎoshī.', confidence: 0.4 })], ctx())
     expect(d).toMatchObject({ hanzi: '我是 老師。', flags: ['low-confidence'] })
+  })
+})
+
+describe('postprocess: Japanese pages', () => {
+  const ja = languageOf('ja')
+
+  it('keeps kana-only words and readings as written, with no pinyin or Simplified checks', () => {
+    const drafts = postprocess(
+      [
+        item({ hanzi: 'これ', pinyin: 'これ', meaning: 'this' }),
+        item({ hanzi: '学 校', pinyin: ' がっこう ', meaning: 'school' }),
+        item({ hanzi: 'ｺｰﾋｰ', pinyin: 'ｺｰﾋｰ', meaning: 'coffee' }),
+        item({ hanzi: 'これ', pinyin: 'これ', meaning: 'this again' }),
+      ],
+      ctx({ language: ja, isSimplified: () => true }),
+    )
+    expect(drafts.map((d) => [d.hanzi, d.pinyin, d.flags])).toEqual([
+      ['これ', 'これ', []],
+      ['学校', 'がっこう', []],
+      ['コーヒー', 'コーヒー', []],
+      ['これ', 'これ', ['duplicate-import']],
+    ])
   })
 })

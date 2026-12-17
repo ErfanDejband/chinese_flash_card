@@ -102,3 +102,25 @@ describe('lesson and type columns', () => {
     expect(roleFromName('Lesson 1')).toBeUndefined()
   })
 })
+
+describe('Japanese word lists', () => {
+  it('know Japanese column names', () => {
+    expect(['単語', '日本語', 'Kanji', 'Japanese'].map((n) => roleFromName(n)?.role)).toEqual(['hanzi', 'hanzi', 'hanzi', 'hanzi'])
+    expect(['読み', 'ふりがな', 'Furigana', 'Kana'].map((n) => roleFromName(n)?.role)).toEqual(['pinyin', 'pinyin', 'pinyin', 'pinyin'])
+    expect(['意味', '例文', '品詞'].map((n) => roleFromName(n)?.role)).toEqual(['meaning', 'example', 'notes'])
+    expect(guess('単語\t読み\t意味\n猫\tねこ\tcat\n')).toEqual(['hanzi', 'pinyin', 'meaning'])
+  })
+
+  it('take the kana column next to the words as the reading', () => {
+    expect(guess('猫\tねこ\tcat\n食べる\tたべる\tto eat\nコーヒー\tコーヒー\tcoffee\n')).toEqual(['hanzi', 'pinyin', 'meaning'])
+    // Mostly kana words: the leftmost Japanese column holds the words.
+    expect(guess('これ\tこれ\tthis\nそれ\tそれ\tthat\n本\tほん\tbook\n')).toEqual(['hanzi', 'pinyin', 'meaning'])
+    // A reading on the left still leaves the kanji column as the words.
+    expect(guess('ねこ\t猫\tcat\nたべる\t食べる\tto eat\nいぬ\t犬\tdog\n')).toEqual(['pinyin', 'hanzi', 'meaning'])
+  })
+
+  it('find an example and its reading', () => {
+    const text = '猫\tねこ\tcat\t猫が好きです。\tねこ が すき です\nI like cats.\n'.replace('\nI like', '\tI like') + '犬\tいぬ\tdog\t犬と散歩します。\tいぬ と さんぽ します\tI walk the dog.\n'
+    expect(guess(text)).toEqual(['hanzi', 'pinyin', 'meaning', 'example', 'examplePinyin', 'exampleMeaning'])
+  })
+})

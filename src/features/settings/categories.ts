@@ -2,6 +2,7 @@ import type { IconName } from '@/ui/icons'
 
 /** The sections of the Settings screen, each rendered by its own component (see SettingsPage). */
 export type SettingsSectionId =
+  | 'learning'
   | 'direction'
   | 'leitner'
   | 'knownWords'
@@ -20,6 +21,7 @@ export type SettingsSectionId =
   | 'app'
 
 export const SECTION_TITLES: Record<SettingsSectionId, string> = {
+  learning: 'I’m learning',
   direction: 'Practice direction',
   leitner: 'Leitner boxes',
   knownWords: 'Known words',
@@ -54,8 +56,8 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
     id: 'study',
     title: 'Study',
     icon: 'cards',
-    description: 'Practice direction, Leitner boxes, known words, zhuyin symbols',
-    sections: ['direction', 'leitner', 'knownWords', 'zhuyinSymbols'],
+    description: 'Language, practice direction, Leitner boxes, known words, zhuyin symbols',
+    sections: ['learning', 'direction', 'leitner', 'knownWords', 'zhuyinSymbols'],
   },
   { id: 'display', title: 'Display & sound', icon: 'contrast', description: 'Light or dark, pinyin or zhuyin, pronunciation voice', sections: ['appearance', 'reading', 'voice'] },
   { id: 'ai', title: 'AI & pictures', icon: 'sparkle', description: 'AI for importing, pictures for cards, usage', sections: ['ai', 'pictures', 'usage'] },

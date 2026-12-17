@@ -283,8 +283,78 @@ export const READING_TASK: JsonTask = {
   jsonSchema: READING_JSON_SCHEMA,
 }
 
-const VOCAB_TASKS: Record<LearnLang, JsonTask> = { 'zh-Hant': VOCAB_TASK }
-const READING_TASKS: Record<LearnLang, JsonTask> = { 'zh-Hant': READING_TASK }
+/** Bump whenever the Japanese course-page prompt changes. */
+export const JA_PROMPT_VERSION = 1
+
+/** How a Japanese reading is written, for every Japanese prompt (the reply field keeps the name "pinyin"). */
+export const JA_READING = `the reading in hiragana (せんせい, たべる); a word written in katakana keeps its katakana (コーヒー). Never romaji`
+
+export const JA_SYSTEM_PROMPT = `You extract study material from ONE page image of a Japanese course for an English-speaking learner. The image may be a scan, a screenshot or a phone photo of a printed page; photos can be tilted, curved or shadowed, so read kanji, kana and the small marks (゛ ゜, small っ ゃ ゅ ょ, ー) carefully. Reply with JSON only.
+
+Find every item a learner should memorise:
+1. A picture with a word label (in kana, kanji or romaji).
+2. A vocabulary slide or flashcard (often titled 単語, 語彙 or ことば): the word, its reading, part of speech, English meaning, picture.
+3. Words listed in a table or list with their readings (with or without pictures).
+4. Complete example sentences shown on the page: return each as its own item of kind "sentence".
+
+Ignore: page headers and footers, logos, image credits, lesson titles, instructions, exercise prompts, kana charts and single kana or syllables being drilled (あ, か, ka), stroke-order diagrams and grammar explanations. If the page has nothing to memorise, return {"items": []}.
+
+For each item:
+- kind: "word" or "sentence".
+- hanzi (the field keeps this name): the word as Japanese usually writes it: kanji with okurigana (食べる, 大きい), or kana for words normally written in kana (これ, ありがとう, コーヒー). Copy it exactly if printed. If the page shows only the reading or romaji (and maybe a picture), write the usual spelling of the word that matches BOTH the reading and the picture, and set hanziSource to "inferred".
+- pinyin (the field keeps this name): ${JA_READING}. Use the printed furigana or reading; otherwise give the standard reading and set pinyinSource to "inferred". For a sentence, the reading of the whole sentence in kana, with spaces between words.
+- meaning: short English meaning (1-6 words; for a sentence, a natural translation). Use the printed English if present, otherwise write one and set meaningSource to "inferred".
+- partOfSpeech: as printed (e.g. "名詞", "動詞", "い形容詞", "N", "V"), otherwise "".
+- notes: other printed text that helps learn the item (the dictionary or ます form, a counter, the pitch accent), otherwise "".
+- imageBox: the bounding box of the picture that illustrates THIS item only (not its text label, not the whole slide), as [ymin, xmin, ymax, xmax] normalised to 0-1000 relative to the page image. Use null if the item has no picture of its own.
+- confidence: a number from 0 to 1: how sure you are that the word and its reading are correct.
+
+List items in reading order (top to bottom, left to right; vertical text runs top to bottom in columns from right to left). Do not repeat an item that appears twice on the same page.`
+
+export const JA_JSON_SHAPE = `Reply with a JSON object of exactly this shape:
+{"items":[{"kind":"word","hanzi":"先生","pinyin":"せんせい","meaning":"teacher","partOfSpeech":"名詞","notes":"","hanziSource":"printed","pinyinSource":"printed","meaningSource":"printed","imageBox":[120,540,480,900],"confidence":0.95}]}`
+
+/** Japanese course pages: the same reply as {@link VOCAB_TASK}, readings in kana. */
+export const JA_VOCAB_TASK: JsonTask = { ...VOCAB_TASK, version: JA_PROMPT_VERSION, system: JA_SYSTEM_PROMPT, jsonShape: JA_JSON_SHAPE }
+
+/** Bump whenever the Japanese reading prompt changes. */
+export const JA_READING_PROMPT_VERSION = 1
+
+export const JA_READING_SYSTEM_PROMPT = `You read ONE page of a Japanese children's book or graded reader for an English-speaking learner, and split its sentences into words. The image may be a scan, a screenshot or a phone photo; photos can be tilted, curved or shadowed, so read every character carefully. Reply with JSON only.
+
+Books for learners often print furigana (small kana beside or above kanji). Furigana is a reading aid, not part of the text: never copy it into "text" or "hanzi". Use it for the readings.
+
+Return every sentence of the story text, in reading order (vertical text runs top to bottom in columns from right to left). Speech bubbles count as story text. Ignore the book title, page numbers, headers, publisher text and labels that are not part of the story. The image may be a phone screenshot of an e-book: ignore everything outside the book page, such as the status bar, notifications, app buttons and menus.
+
+For each sentence:
+- text: the sentence exactly as printed, with its punctuation.
+- pinyin (the field keeps this name): the reading of the whole sentence in kana, with spaces between words, using the same readings as its words.
+- meaning: a natural English translation.
+- words: the sentence split into words, in order, so that the words joined together give the sentence without its punctuation and spaces. Particles (は, が, を, に, で, と, も, の, へ, か, よ, ね) are words of their own; a verb or adjective keeps its endings as printed (食べました is one word).
+
+For each word:
+- hanzi: the word exactly as in the sentence.
+- pinyin: ${JA_READING}. Follow the furigana if there is any. Write particles as they are spelled (は, へ, を).
+- meaning: a short English meaning as used in this sentence (1-6 words); for a verb or adjective that isn't in its dictionary form, add the dictionary form in brackets: "ate (食べる)".
+- role: "name" for names of people, animals or places; "function" for particles, です / だ and other grammatical endings standing alone; "number" for numbers, dates and counts; otherwise "word".
+- confidence: a number from 0 to 1: how sure you are that the word and its reading are correct.
+
+If the page has no story text, return {"sentences": []}.`
+
+export const JA_READING_JSON_SHAPE = `Reply with a JSON object of exactly this shape:
+{"sentences":[{"text":"けんは公園に行きました。","pinyin":"けん は こうえん に いきました","meaning":"Ken went to the park.","words":[{"hanzi":"けん","pinyin":"けん","meaning":"Ken (a name)","role":"name","confidence":0.95},{"hanzi":"は","pinyin":"は","meaning":"(topic marker)","role":"function","confidence":0.95},{"hanzi":"公園","pinyin":"こうえん","meaning":"park","role":"word","confidence":0.95},{"hanzi":"に","pinyin":"に","meaning":"to","role":"function","confidence":0.95},{"hanzi":"行きました","pinyin":"いきました","meaning":"went (行く)","role":"word","confidence":0.95}]}]}`
+
+/** Japanese story pages: the same reply as {@link READING_TASK}, readings in kana. */
+export const JA_READING_TASK: JsonTask = {
+  ...READING_TASK,
+  version: JA_READING_PROMPT_VERSION,
+  system: JA_READING_SYSTEM_PROMPT,
+  user: (textHint) => readingUserPrompt(textHint).replace('zhuyin may be mixed in', 'furigana may be mixed in'),
+  jsonShape: JA_READING_JSON_SHAPE,
+}
+
+const VOCAB_TASKS: Record<LearnLang, JsonTask> = { 'zh-Hant': VOCAB_TASK, ja: JA_VOCAB_TASK }
+const READING_TASKS: Record<LearnLang, JsonTask> = { 'zh-Hant': READING_TASK, ja: JA_READING_TASK }
 
 /** The request for course pages in `lang` (Chinese: {@link VOCAB_TASK}). */
 export const vocabTask = (lang: LearnLang): JsonTask => VOCAB_TASKS[lang]

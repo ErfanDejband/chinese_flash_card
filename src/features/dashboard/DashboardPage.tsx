@@ -83,7 +83,7 @@ export function DashboardPage() {
         title="Today"
         subtitle={
           <>
-            {longDate(today)} · {reviewModeInfo(settings.reviewMode).label}{' '}
+            {longDate(today)} · {reviewModeInfo(settings.reviewMode, settings.learning).label}{' '}
             <Link to="/settings/study" className="text-accent underline">
               change
             </Link>

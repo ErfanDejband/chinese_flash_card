@@ -21,7 +21,7 @@ export const contextLanguage = (ctx: Pick<PostprocessContext, 'language'>) => ct
 
 /** A word or sentence as written, with the spaces the language uses: none inside a Chinese word. */
 export function cleanTerm(text: string, sentence: boolean, lang: LanguageProfile): string {
-  return text.replace(/\s+/g, sentence || !lang.wordsJoined ? ' ' : '').trim()
+  return lang.normalizeTerm(text.replace(/\s+/g, sentence || !lang.wordsJoined ? ' ' : ''))
 }
 
 function notesFor(item: ExtractedItem): string {

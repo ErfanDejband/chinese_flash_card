@@ -2,7 +2,9 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { createCard, hasCard } from '@/data/repositories/cards'
+import { DEFAULT_LANGUAGE } from '@/domain/languages'
 import { useOnboardingReady } from '@/hooks/useBrowser'
+import { useLanguages } from '@/hooks/useLanguages'
 import { getOnboarding, markTipSeen } from '@/lib/onboarding'
 import { cn } from '@/ui/cn'
 import { Hanzi } from '@/ui/Hanzi'
@@ -10,10 +12,11 @@ import { Icon } from '@/ui/icons'
 import { Reading } from '@/ui/Reading'
 import { TIP_WORD, TIPS, type HelpWord, type TipId } from './tips'
 
-/** A help word with "+ add" (or "✓ in your deck"). */
+/** A help word with "+ add" (or "✓ in your deck"). The word is Chinese, so it is offered only while My cards are Chinese. */
 export function HelpWordLine({ word }: { word: HelpWord }) {
   const inDeck = useLiveQuery(() => hasCard(word.hanzi), [word.hanzi])
   const [adding, setAdding] = useState(false)
+  const chinese = useLanguages()?.ofDeck(undefined).id === DEFAULT_LANGUAGE
 
   async function add() {
     setAdding(true)
@@ -31,7 +34,7 @@ export function HelpWordLine({ word }: { word: HelpWord }) {
       <span className="text-muted">{word.meaning}</span>
       {inDeck ? (
         <span className="text-xs text-muted">✓ in your deck</span>
-      ) : (
+      ) : !chinese ? null : (
         <button type="button" onClick={() => void add()} disabled={adding || inDeck === undefined} className="text-xs font-semibold text-accent underline">
           + add {word.hanzi}
         </button>

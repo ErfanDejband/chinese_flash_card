@@ -2,7 +2,8 @@ import { useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { saveSettings } from '@/data/repositories/settings'
 import { REVIEW_MODES } from '@/domain/leitner/config'
-import { SAMPLE_WORDS } from '@/domain/sampleDeck'
+import { LEARN_LANGS, languageOf, learnLang, type LearnLang } from '@/domain/languages'
+import { sampleWords } from '@/domain/sampleDeck'
 import type { AppSettings, ReviewMode } from '@/domain/types'
 import { updateOnboarding } from '@/lib/onboarding'
 import { cn } from '@/ui/cn'
@@ -47,6 +48,12 @@ export function Welcome({ settings }: { settings: AppSettings }) {
     }
   }
 
+  async function chooseLanguage(learning: LearnLang) {
+    const { updatedAt: _updatedAt, ...rest } = settings
+    await saveSettings({ ...rest, learning })
+  }
+  const learning = learnLang(settings.learning)
+
   async function chooseDirection(reviewMode: ReviewMode) {
     const { updatedAt: _updatedAt, ...rest } = settings
     await saveSettings({ ...rest, reviewMode })
@@ -70,6 +77,25 @@ export function Welcome({ settings }: { settings: AppSettings }) {
         </section>
 
         <section>
+          <h2 className="mb-2 text-lg font-semibold">What are you learning?</h2>
+          <div className="mb-6 flex flex-wrap gap-2" role="radiogroup" aria-label="What are you learning?">
+            {LEARN_LANGS.map((lang) => (
+              <button
+                key={lang}
+                type="button"
+                role="radio"
+                aria-checked={learning === lang}
+                onClick={() => void chooseLanguage(lang)}
+                className={cn(
+                  'h-9 rounded-full border px-4 text-sm font-medium',
+                  learning === lang ? 'border-transparent bg-ink text-paper' : 'border-line bg-surface text-muted',
+                )}
+              >
+                <span lang={lang}>{languageOf(lang).nativeName}</span> · {languageOf(lang).englishName}
+              </button>
+            ))}
+          </div>
+
           <h2 className="mb-2 text-lg font-semibold">How do you want to start?</h2>
           <div className="flex flex-col gap-3">
             <Link to="/import" className={CHOICE}>
@@ -79,13 +105,17 @@ export function Welcome({ settings }: { settings: AppSettings }) {
               <ChoiceBody emoji="🏫" title="My teacher gave me a class" note="Open their link or scan their QR code, pick the lessons, and the cards are ready. No account needed." />
             </Link>
             <Link to="/cards/new" className={CHOICE}>
-              <ChoiceBody emoji="⌨️" title="I'll type my own words" note="Characters, pinyin and meaning; a picture if you like." />
+              <ChoiceBody
+                emoji="⌨️"
+                title="I'll type my own words"
+                note={learning === 'zh-Hant' ? 'Characters, pinyin and meaning; a picture if you like.' : 'The word, its reading and meaning; a picture if you like.'}
+              />
             </Link>
             <button type="button" className={CHOICE} onClick={() => void trySample()} disabled={adding}>
               <ChoiceBody
                 emoji="👀"
                 title={adding ? 'Adding sample cards…' : 'Just let me try it'}
-                note={`${SAMPLE_WORDS.length} sample words with pictures, straight into a review. Remove them later with one tap.`}
+                note={`${sampleWords(learning).length} sample words with pictures, straight into a review. Remove them later with one tap.`}
               />
             </button>
             {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
@@ -105,11 +135,11 @@ export function Welcome({ settings }: { settings: AppSettings }) {
                   settings.reviewMode === mode ? 'border-transparent bg-ink text-paper' : 'border-line bg-surface text-muted',
                 )}
               >
-                {reviewModeInfo(mode).label}
+                {reviewModeInfo(mode, settings.learning).label}
               </button>
             ))}
           </div>
-          <p className="mt-2 text-sm text-muted">Front: {reviewModeInfo(settings.reviewMode).front}. You can change this any time in Settings.</p>
+          <p className="mt-2 text-sm text-muted">Front: {reviewModeInfo(settings.reviewMode, settings.learning).front}. You can change this any time in Settings.</p>
         </section>
       </div>
 

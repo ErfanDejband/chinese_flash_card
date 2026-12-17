@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useLanguages } from '@/hooks/useLanguages'
 import { useNavigate, useParams } from 'react-router'
 import { setLessonHidden } from '@/data/repositories/classStore'
 import { deleteLesson, renameLesson } from '@/data/repositories/decks'
@@ -18,6 +19,7 @@ import { StudyPanel } from './DeckPage'
 import { RemovePanel, TitleForm } from './parts'
 
 export function LessonPage() {
+  const languages = useLanguages()
   const { deckId = '', lessonId = '' } = useParams()
   const decks = useDecks()
   const lessons = useLessons(deckId)
@@ -99,6 +101,7 @@ export function LessonPage() {
             <CardRow
               key={card.id}
               card={card}
+              lang={languages?.ofCard(card).id}
               trailing={
                 <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold', boxTone(boxOf(state.box), config.boxes.length).badge)}>
                   {state.box === 0 ? 'New' : boxOf(state.box)}

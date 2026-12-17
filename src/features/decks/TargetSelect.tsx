@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { createDeck, moveCards } from '@/data/repositories/decks'
+import { languageOfDeck } from '@/data/repositories/languages'
 import { MY_CARDS } from '@/domain/library'
 import type { Deck, Id, Lesson } from '@/domain/types'
 import { useDecks, useLessons } from '@/hooks/useDecks'
@@ -78,7 +79,8 @@ export function MovePanel({ ids, onDone }: { ids: Id[]; onDone(moved: number, la
 
   async function move() {
     setBusy(true)
-    const to = naming ? { deckId: (await createDeck(name)).id } : target
+    // A deck made here teaches the "I'm learning" language.
+    const to = naming ? { deckId: (await createDeck(name, Date.now(), await languageOfDeck(undefined))).id } : target
     const moved = await moveCards(ids, to.deckId, to.lessonId)
     setBusy(false)
     onDone(moved, naming ? name.trim() : targetLabel(to, decks!, lessons!))

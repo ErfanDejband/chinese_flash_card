@@ -38,14 +38,14 @@ const clean = (s: string | undefined) => {
 }
 
 function normalizeExample(e: Example | undefined, lang: LanguageProfile): Example | undefined {
-  const hanzi = e?.hanzi.trim()
+  const hanzi = e && lang.normalizeTerm(e.hanzi)
   return hanzi ? { hanzi, pinyin: lang.normalizeReading(e!.pinyin), meaning: e!.meaning.trim() } : undefined
 }
 
 /** Trimmed fields; the reading in the stored form of the card's language (pinyin: tone marks). */
 function normalizeDraft(d: CardDraft, lang: LanguageProfile) {
   return {
-    hanzi: d.hanzi.trim(),
+    hanzi: lang.normalizeTerm(d.hanzi),
     pinyin: lang.normalizeReading(d.pinyin),
     meaning: clean(d.meaning),
     notes: clean(d.notes),

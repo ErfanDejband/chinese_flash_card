@@ -109,7 +109,7 @@ export function CardForm({ card, target: initialTarget, onTargetChange, onSaved 
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-5">
       <Field
-        label="Chinese"
+        label={lang.labels.term}
         htmlFor="hanzi"
         hint={
           (twin || knownWord) && (
@@ -133,7 +133,7 @@ export function CardForm({ card, target: initialTarget, onTargetChange, onSaved 
           onBlur={fillPinyinIfEmpty}
           autoFocus={!card}
           autoComplete="off"
-          placeholder={grammar ? '雖然…但是…' : '老師'}
+          placeholder={grammar ? lang.labels.grammarPlaceholder : lang.labels.termPlaceholder}
           className={`${inputClass} h-16 text-3xl`}
         />
         <label className="mt-2 flex items-center gap-2 text-sm">
@@ -143,7 +143,7 @@ export function CardForm({ card, target: initialTarget, onTargetChange, onSaved 
       </Field>
 
       <Field
-        label="Pinyin"
+        label={lang.labels.reading}
         htmlFor="pinyin"
         hint={
           <>
@@ -168,7 +168,8 @@ export function CardForm({ card, target: initialTarget, onTargetChange, onSaved 
             autoComplete="off"
             autoCapitalize="none"
             spellCheck={false}
-            placeholder="lǎoshī or lao3shi1"
+            lang={lang.extras.pinyin ? undefined : lang.id}
+            placeholder={lang.labels.readingPlaceholder}
             className={`${inputClass} h-12 text-lg`}
           />
           {lang.extras.pinyin && (

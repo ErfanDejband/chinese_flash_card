@@ -1,4 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
+import { useLanguages } from '@/hooks/useLanguages'
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { createPictureJob, listOpenPictureJobs } from '@/data/repositories/pictures'
@@ -24,6 +25,7 @@ import { PageHeader } from '@/ui/PageHeader'
 const PAGE = 100
 
 export function CardsPage() {
+  const languages = useLanguages()
   const deck = useDeck()
   const settings = useSettings()
   // Search state lives in the URL so it survives opening a card and coming back.
@@ -205,6 +207,7 @@ export function CardsPage() {
             <CardRow
               key={card.id}
               card={card}
+              lang={languages?.ofCard(card).id}
               trailing={
                 <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold', boxTone(boxOf(state.box), config.boxes.length).badge)}>
                   {state.box === 0 ? 'New' : boxOf(state.box)}

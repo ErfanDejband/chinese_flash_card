@@ -127,7 +127,19 @@ export function validatePlan(json: unknown, words: PlanWord[]): PicturePlan[] {
   return words.map((w, i) => byIndex.get(i + 1) ?? fallbackPlan(w))
 }
 
-const PLAN_TASKS: Record<LearnLang, JsonTask> = { 'zh-Hant': PLAN_TASK }
+/** Bump when the Japanese planning prompt changes. */
+export const JA_PLAN_PROMPT_VERSION = 1
+
+/** Planning pictures for Japanese words: the same reply, Japanese examples of abstract words. */
+export const JA_PLAN_TASK: JsonTask = {
+  ...PLAN_TASK,
+  version: JA_PLAN_PROMPT_VERSION,
+  system: SYSTEM.replace('learner of Mandarin Chinese', 'learner of Japanese')
+    .replace('"what is this in Chinese?"', '"what is this in Japanese?"')
+    .replace('(很, 因為, 的, 了, 隻, 他, 還)', '(とても, から, の, は, 匹, 彼, まだ)'),
+}
+
+const PLAN_TASKS: Record<LearnLang, JsonTask> = { 'zh-Hant': PLAN_TASK, ja: JA_PLAN_TASK }
 
 /** Planning pictures for words in `lang` (Chinese: {@link PLAN_TASK}). */
 export const planTask = (lang: LearnLang): JsonTask => PLAN_TASKS[lang]

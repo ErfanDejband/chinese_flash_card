@@ -14,6 +14,7 @@ import { AppInfoSettings } from './AppInfoSettings'
 import { BackupSettings } from './BackupSettings'
 import { findCategory, SECTION_TITLES, SETTINGS_CATEGORIES, type SettingsSectionId } from './categories'
 import { DirectionSettings } from './DirectionSettings'
+import { LearningSettings } from './LearningSettings'
 import { HelpSettings } from './HelpSettings'
 import { KnownWordsSettings } from './KnownWordsSettings'
 import { LeitnerSettings } from './LeitnerSettings'
@@ -28,6 +29,7 @@ import { WhatsNewSettings } from './WhatsNewSettings'
 import { ZhuyinSymbolsSettings } from './ZhuyinSymbolsSettings'
 
 const SECTION_CONTENT: Record<SettingsSectionId, (settings: AppSettings) => ReactNode> = {
+  learning: (s) => <LearningSettings settings={s} />,
   direction: (s) => <DirectionSettings settings={s} />,
   leitner: (s) => <LeitnerSettings key={JSON.stringify([s.leitner, s.newPerDay])} settings={s} />,
   knownWords: () => <KnownWordsSettings />,

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { useLanguages } from '@/hooks/useLanguages'
 import { Link } from 'react-router'
 import { summarizeDeck } from '@/domain/deck'
 import { boxHistory, mostForgotten, periodSummary, type PeriodStats } from '@/domain/stats'
@@ -65,6 +66,7 @@ function PeriodTiles({ current, previous }: { current: PeriodStats; previous: Pe
 }
 
 export function StatsPage() {
+  const languages = useLanguages()
   const data = useStatsData()
   const settings = useSettings()
   const deck = useDeck()
@@ -72,7 +74,7 @@ export function StatsPage() {
   if (!data || !settings || !deck) return <Loading />
 
   const mode = settings.reviewMode
-  const direction = reviewModeInfo(mode).label
+  const direction = reviewModeInfo(mode, settings.learning).label
   const { current, best, reviewedToday } = data.streak
   const header = (
     <>
@@ -165,6 +167,7 @@ export function StatsPage() {
               <CardRow
                 key={f.cardId}
                 card={cardById.get(f.cardId)!}
+                lang={languages?.ofCard(cardById.get(f.cardId)!).id}
                 trailing={<span className="shrink-0 text-sm text-muted tabular-nums">forgot {f.forgot}×</span>}
               />
             ))}

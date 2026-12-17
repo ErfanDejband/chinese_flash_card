@@ -1,4 +1,5 @@
 import { Link, useParams, useSearchParams } from 'react-router'
+import { useLanguages } from '@/hooks/useLanguages'
 import { newCardPool, summarizeDeck } from '@/domain/deck'
 import { inScope, parseScope, scopedLink } from '@/domain/scope'
 import { effectiveBox, intervalDays } from '@/domain/leitner/scheduler'
@@ -15,6 +16,7 @@ import { Loading } from '@/ui/Loading'
 import { PageHeader } from '@/ui/PageHeader'
 
 export function BoxDetailPage() {
+  const languages = useLanguages()
   const box = Number(useParams().box)
   const [params] = useSearchParams()
   const scope = parseScope(params)
@@ -89,6 +91,7 @@ export function BoxDetailPage() {
             <CardRow
               key={card.id}
               card={card}
+              lang={languages?.ofCard(card).id}
               trailing={
                 state.dueOn && (
                   <span className={cn('shrink-0 text-xs', state.dueOn <= today ? 'font-semibold text-accent' : 'text-muted')}>

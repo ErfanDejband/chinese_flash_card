@@ -1,4 +1,5 @@
 import { saveSettings } from '@/data/repositories/settings'
+import { languageOf } from '@/domain/languages'
 import { REVIEW_MODES } from '@/domain/leitner/config'
 import type { AppSettings } from '@/domain/types'
 import { useVoices } from '@/hooks/useBrowser'
@@ -8,12 +9,13 @@ import { cn } from '@/ui/cn'
 import { reviewModeInfo } from '@/ui/reviewModes'
 
 /** Why Sound → Chinese may not speak on this device; nothing when it can. */
-function ListeningNote() {
-  const voices = useVoices()
+function ListeningNote({ language }: { language?: string }) {
+  const lang = languageOf(language)
+  const voices = useVoices(lang.id)
   if (!speechSupported()) return <p className="text-sm text-muted">This browser has no text-to-speech; the reading is shown instead.</p>
   if (voices.length > 0) return null
   return (
-    <p className="text-sm text-muted">No Mandarin voice found on this device. On Android: Settings → System → Languages → Text-to-speech.</p>
+    <p className="text-sm text-muted">No {lang.voice.name} voice found on this device. On Android: Settings → System → Languages → Text-to-speech.</p>
   )
 }
 
@@ -29,7 +31,7 @@ export function DirectionSettings({ settings }: { settings: AppSettings }) {
     <div className="flex flex-col gap-3">
       <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Practice direction">
         {REVIEW_MODES.map((mode) => {
-          const info = reviewModeInfo(mode)
+          const info = reviewModeInfo(mode, settings.learning)
           const active = settings.reviewMode === mode
           return (
             <button
@@ -47,7 +49,7 @@ export function DirectionSettings({ settings }: { settings: AppSettings }) {
           )
         })}
       </div>
-      {settings.reviewMode === 'listening' && <ListeningNote />}
+      {settings.reviewMode === 'listening' && <ListeningNote language={settings.learning} />}
       <p className="text-sm text-muted">
         Each direction keeps its own boxes and progress. The first time you switch, your cards start as new cards in that direction.
       </p>

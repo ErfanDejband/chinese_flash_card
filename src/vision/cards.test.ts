@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { languageOf } from '@/domain/languages'
 import { plannedCards, preselect, preselectAll, snapTags, type SnapContext } from './cards'
 import type { ObjectWords, WordChoice } from './tasks'
 
@@ -37,5 +38,14 @@ describe('plannedCards', () => {
   it('tags with snap alone when there is no category', () => {
     expect(snapTags()).toEqual(['snap'])
     expect(snapTags({ hanzi: '衣物' })).toEqual(['snap', '衣物'])
+  })
+})
+
+describe('Japanese words', () => {
+  it('count as taken by their written form, half-width or not', () => {
+    const ja = languageOf('ja')
+    const coffee: ObjectWords = { words: [w('コーヒー', 'everyday', 'N5'), w('珈琲', 'specific', 'N1')], confidence: 0.9 }
+    const ctx: SnapContext = { inDeck: new Set([ja.termKey('ｺｰﾋｰ')]), known: new Set(), lang: ja }
+    expect(preselect(coffee.words, 'beginner', ctx)).toEqual([1])
   })
 })

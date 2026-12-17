@@ -6,7 +6,7 @@ import { createDeck, ensureLessons } from '@/data/repositories/decks'
 import type { NewMedia } from '@/data/repositories/media'
 import { knownHanziSet } from '@/data/repositories/knownWords'
 import { GRAMMAR_TAG } from '@/domain/grammar'
-import { DEFAULT_LANGUAGE, languageOf, termKeys } from '@/domain/languages'
+import { DEFAULT_LANGUAGE, languageOf, termKeys, type LanguageProfile } from '@/domain/languages'
 import { MY_CARDS, titleKey } from '@/domain/library'
 import { TargetSelect } from '@/features/decks/TargetSelect'
 import { liveTarget, selectClass, targetFromParams, targetLabel, targetQuery, type Target } from '@/features/decks/target'
@@ -50,6 +50,15 @@ const ROLE_LABEL: Record<ColumnRole, string> = {
   type: 'Word or grammar',
   image: 'Picture',
   ignore: 'Don’t import',
+}
+
+/** A column role's name for the deck's language: Characters / Pinyin for Chinese, Word / Reading (kana) for Japanese. */
+function roleLabel(role: ColumnRole, lang: LanguageProfile): string {
+  if (lang.extras.pinyin) return ROLE_LABEL[role]
+  if (role === 'hanzi') return lang.labels.word
+  if (role === 'pinyin') return lang.labels.reading
+  if (role === 'examplePinyin') return 'Example reading'
+  return ROLE_LABEL[role]
 }
 
 const ISSUE_INFO: Record<RowIssue, { label: string; tone: keyof typeof TONE_CLASS }> = {
@@ -245,9 +254,9 @@ export function WordListImport() {
   const [added, setAdded] = useState<Added>()
   const [addError, setAddError] = useState<string>()
   const toDeck = newDeck !== undefined || target.deckId !== MY_CARDS
-  // The language of the deck the words go to (a deck made here is Chinese for now).
+  // The language of the deck the words go to (a deck made here teaches the "I'm learning" language, as My cards).
   const languages = useLanguages()
-  const lang = (newDeck === undefined ? languages?.ofDeck(target.deckId) : undefined) ?? languageOf(DEFAULT_LANGUAGE)
+  const lang = languages?.ofDeck(newDeck === undefined ? target.deckId : undefined) ?? languageOf(DEFAULT_LANGUAGE)
   const existing = useLiveQuery(() => existingTermKeys(lang.id), [lang])
   const known = useLiveQuery(async () => termKeys(await knownHanziSet(lang.id), lang), [lang])
 
@@ -351,7 +360,7 @@ export function WordListImport() {
     setAdding(true)
     setAddError(undefined)
     try {
-      const deckId = newDeck !== undefined ? (await createDeck(newDeck)).id : target.deckId
+      const deckId = newDeck !== undefined ? (await createDeck(newDeck, Date.now(), lang.id)).id : target.deckId
       const lessonId = newDeck !== undefined ? undefined : target.lessonId
       // Pictures are shrunk like any card picture (800 px) before the cards are made; one that can't be read is left out.
       const withPicture = result.drafts.filter((d) => d.picture && pictureFor(d.picture))
@@ -474,7 +483,11 @@ export function WordListImport() {
               rows={8}
               lang={lang.id}
               aria-label="Pasted rows"
-              placeholder={'Lesson\tCharacters\tPinyin\tMeaning\n1\t餐廳\tcāntīng\trestaurant\n1\t菜單\tcàidān\tmenu'}
+              placeholder={
+                lang.extras.pinyin
+                  ? 'Lesson\tCharacters\tPinyin\tMeaning\n1\t餐廳\tcāntīng\trestaurant\n1\t菜單\tcàidān\tmenu'
+                  : 'Lesson\tWord\tReading\tMeaning\n1\t学校\tがっこう\tschool\n1\t先生\tせんせい\tteacher'
+              }
               className="w-full rounded-xl border border-line bg-paper px-3 py-2 font-mono text-sm outline-none focus:border-accent"
             />
             <Button size="lg" className="mt-3 w-full" disabled={!pasted.trim()} onClick={() => choose({ pasted })}>
@@ -610,7 +623,7 @@ export function WordListImport() {
               >
                 {COLUMN_ROLES.map((r) => (
                   <option key={r} value={r}>
-                    {ROLE_LABEL[r]}
+                    {roleLabel(r, lang)}
                   </option>
                 ))}
               </select>
@@ -619,7 +632,7 @@ export function WordListImport() {
         </ul>
         {!roles.includes('hanzi') && (
           <p className="mt-3 rounded-xl bg-amber-100 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
-            Choose the column with the Chinese characters.
+            {lang.extras.pinyin ? 'Choose the column with the Chinese characters.' : `Choose the column with the ${lang.englishName} words.`}
           </p>
         )}
       </section>
@@ -630,7 +643,7 @@ export function WordListImport() {
           <table className="w-full table-fixed text-left text-sm">
             <thead className="bg-sunken text-xs text-muted">
               <tr>
-                <th className="w-[30%] px-3 py-2 font-medium">Characters</th>
+                <th className="w-[30%] px-3 py-2 font-medium">{lang.extras.pinyin ? 'Characters' : lang.labels.word}</th>
                 <th className="w-[30%] px-3 py-2 font-medium">Reading</th>
                 <th className="px-3 py-2 font-medium">Meaning</th>
               </tr>
@@ -660,7 +673,7 @@ export function WordListImport() {
                             {row.skipped && <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-medium', TONE_CLASS.info)}>skipped</span>}
                             {row.issues.map((issue) => (
                               <span key={issue} className={cn('rounded-full px-2 py-0.5 text-[11px] font-medium', TONE_CLASS[ISSUE_INFO[issue].tone])}>
-                                {ISSUE_INFO[issue].label}
+                                {issue === 'no-han' && !lang.extras.pinyin ? `no ${lang.englishName}` : ISSUE_INFO[issue].label}
                               </span>
                             ))}
                           </div>
@@ -736,12 +749,14 @@ export function WordListImport() {
             }
           />
         )}
-        <Check
-          checked={options.fillPinyin}
-          onChange={(v) => option('fillPinyin', v)}
-          label="Fill in missing pinyin"
-          hint="From the app’s dictionary; worth a check for words with several readings."
-        />
+        {lang.extras.pinyin && (
+          <Check
+            checked={options.fillPinyin}
+            onChange={(v) => option('fillPinyin', v)}
+            label="Fill in missing pinyin"
+            hint="From the app’s dictionary; worth a check for words with several readings."
+          />
+        )}
         <label className="flex flex-col gap-1.5 text-sm">
           <span className="font-medium">Tag for the new cards</span>
           <input

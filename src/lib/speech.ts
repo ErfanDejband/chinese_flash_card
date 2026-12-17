@@ -12,10 +12,41 @@ export function voicesFor(lang: LearnLang = DEFAULT_LANGUAGE): SpeechSynthesisVo
   return speechSynthesis.getVoices().filter((v) => match.test(v.lang) && !exclude?.test(v.lang))
 }
 
-/** The preferred voice, else the language's preferred variants in order (Taiwan, then the mainland), else any. */
+const VOICES_KEY = 'mandarin-leitner.voices'
+
+/**
+ * The voice chosen on this device for a language other than Chinese (Chinese's is `AppSettings.ttsVoiceURI`,
+ * synced): voices differ per device, so these stay here.
+ */
+export function savedVoice(lang: LearnLang): string | undefined {
+  try {
+    const value = (JSON.parse(localStorage.getItem(VOICES_KEY) ?? '{}') as Record<string, unknown>)[lang]
+    return typeof value === 'string' ? value : undefined
+  } catch {
+    return undefined
+  }
+}
+
+export function saveVoice(lang: LearnLang, voiceURI: string | undefined): void {
+  let all: Record<string, unknown> = {}
+  try {
+    all = JSON.parse(localStorage.getItem(VOICES_KEY) ?? '{}') as Record<string, unknown>
+  } catch {
+    // A broken entry is replaced.
+  }
+  if (voiceURI) all[lang] = voiceURI
+  else delete all[lang]
+  localStorage.setItem(VOICES_KEY, JSON.stringify(all))
+}
+
+/**
+ * The preferred voice (or the one saved on this device for the language), else the language's preferred
+ * variants in order (Taiwan, then the mainland), else any.
+ */
 export function pickVoice(preferredURI?: string, lang: LearnLang = DEFAULT_LANGUAGE): SpeechSynthesisVoice | undefined {
   const voices = voicesFor(lang)
-  const preferred = voices.find((v) => v.voiceURI === preferredURI)
+  const saved = lang === DEFAULT_LANGUAGE ? undefined : savedVoice(lang)
+  const preferred = voices.find((v) => v.voiceURI === preferredURI) ?? voices.find((v) => v.voiceURI === saved)
   if (preferred) return preferred
   for (const variant of languageOf(lang).voice.prefer) {
     const voice = voices.find((v) => variant.test(v.lang))

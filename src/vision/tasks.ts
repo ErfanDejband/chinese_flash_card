@@ -1,7 +1,6 @@
-import type { LearnLang } from '@/domain/languages'
-import { normalizePinyin } from '@/domain/pinyin/tones'
+import { DEFAULT_LANGUAGE, languageOf, type LanguageProfile, type LearnLang } from '@/domain/languages'
 import { ModelOutputError, parseBox } from '@/import/ai/parse'
-import { TAIWAN_READING, type JsonTask } from '@/import/ai/prompt'
+import { JA_READING, TAIWAN_READING, type JsonTask } from '@/import/ai/prompt'
 import type { NormBox } from '@/import/types'
 import { cellPosition, type MosaicLayout } from './mosaic'
 
@@ -41,30 +40,30 @@ If you cannot tell what a picture shows, give no words and a low confidence.`
 const NAME_SHAPE = `Reply with a JSON object of exactly this shape:
 {"objects":[{"index":1,"words":[{"hanzi":"鞋子","pinyin":"xiézi","meaning":"shoes","kind":"everyday","level":"A1"},{"hanzi":"球鞋","pinyin":"qiúxié","meaning":"sneakers","kind":"specific","level":"A2"}],"category":{"hanzi":"衣物","pinyin":"yīwù","meaning":"clothing"},"confidence":0.9}]}`
 
-const WORD_GEMINI = {
+const wordGemini = (levels: readonly string[]) => ({
   type: 'OBJECT',
   properties: {
     hanzi: { type: 'STRING' },
     pinyin: { type: 'STRING' },
     meaning: { type: 'STRING' },
     kind: { type: 'STRING', enum: ['everyday', 'specific'] },
-    level: { type: 'STRING', enum: [...WORD_LEVELS] },
+    level: { type: 'STRING', enum: [...levels] },
   },
   required: ['hanzi', 'pinyin', 'meaning', 'kind', 'level'],
   propertyOrdering: ['hanzi', 'pinyin', 'meaning', 'kind', 'level'],
-}
-const WORD_JSON = {
+})
+const wordJson = (levels: readonly string[]) => ({
   type: 'object',
   properties: {
     hanzi: { type: 'string' },
     pinyin: { type: 'string' },
     meaning: { type: 'string' },
     kind: { type: 'string', enum: ['everyday', 'specific'] },
-    level: { type: 'string', enum: [...WORD_LEVELS] },
+    level: { type: 'string', enum: [...levels] },
   },
   required: ['hanzi', 'pinyin', 'meaning', 'kind', 'level'],
   additionalProperties: false,
-}
+})
 const CATEGORY_GEMINI = {
   type: 'OBJECT',
   properties: { hanzi: { type: 'STRING' }, pinyin: { type: 'STRING' }, meaning: { type: 'STRING' } },
@@ -83,13 +82,13 @@ const CATEGORY_JSON = {
   ],
 }
 
-/** Names the objects of a mosaic (vision/mosaic): per numbered cell, words from general to specific. */
-export const OBJECT_NAME_TASK: JsonTask = {
+/** A name task: the same reply for every language, with the language's word levels. */
+const nameTask = (version: number, system: string, jsonShape: string, levels: readonly string[]): JsonTask => ({
   id: 'object-name',
-  version: OBJECT_PROMPT_VERSION,
-  system: NAME_SYSTEM,
+  version,
+  system,
   user: (list) => `Name the object in each numbered picture:\n${list}`,
-  jsonShape: NAME_SHAPE,
+  jsonShape,
   geminiSchema: {
     type: 'OBJECT',
     properties: {
@@ -97,7 +96,7 @@ export const OBJECT_NAME_TASK: JsonTask = {
         type: 'ARRAY',
         items: {
           type: 'OBJECT',
-          properties: { index: { type: 'INTEGER' }, words: { type: 'ARRAY', items: WORD_GEMINI }, category: CATEGORY_GEMINI, confidence: { type: 'NUMBER' } },
+          properties: { index: { type: 'INTEGER' }, words: { type: 'ARRAY', items: wordGemini(levels) }, category: CATEGORY_GEMINI, confidence: { type: 'NUMBER' } },
           required: ['index', 'words', 'category', 'confidence'],
           propertyOrdering: ['index', 'words', 'category', 'confidence'],
         },
@@ -112,7 +111,7 @@ export const OBJECT_NAME_TASK: JsonTask = {
         type: 'array',
         items: {
           type: 'object',
-          properties: { index: { type: 'integer' }, words: { type: 'array', items: WORD_JSON }, category: CATEGORY_JSON, confidence: { type: 'number' } },
+          properties: { index: { type: 'integer' }, words: { type: 'array', items: wordJson(levels) }, category: CATEGORY_JSON, confidence: { type: 'number' } },
           required: ['index', 'words', 'category', 'confidence'],
           additionalProperties: false,
         },
@@ -121,7 +120,10 @@ export const OBJECT_NAME_TASK: JsonTask = {
     required: ['objects'],
     additionalProperties: false,
   },
-}
+})
+
+/** Names the objects of a mosaic (vision/mosaic): per numbered cell, words from general to specific. */
+export const OBJECT_NAME_TASK: JsonTask = nameTask(OBJECT_PROMPT_VERSION, NAME_SYSTEM, NAME_SHAPE, WORD_LEVELS)
 
 const NAMED_PROPERTIES = {
   hanzi: { type: 'STRING' },
@@ -208,9 +210,11 @@ export interface FoundObject extends NamedObject {
 
 const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
 
-function named(o: Record<string, unknown>): NamedObject {
+const ZH = languageOf(DEFAULT_LANGUAGE)
+
+function named(o: Record<string, unknown>, lang: LanguageProfile): NamedObject {
   const confidence = typeof o.confidence === 'number' ? Math.min(1, Math.max(0, o.confidence)) : 0
-  return { hanzi: text(o.hanzi), pinyin: normalizePinyin(text(o.pinyin)), meaning: text(o.meaning), confidence }
+  return { hanzi: text(o.hanzi), pinyin: lang.normalizeReading(text(o.pinyin)), meaning: text(o.meaning), confidence }
 }
 
 function objectsOf(json: unknown): Record<string, unknown>[] {
@@ -226,7 +230,8 @@ export interface WordChoice {
   meaning: string
   /** The basic word a beginner learns first, or a more precise kind of it. */
   kind: 'everyday' | 'specific'
-  level?: WordLevel
+  /** One of the language's levels (TOCFL A1–C2, JLPT N5–N1), as the AI estimates it. */
+  level?: string
 }
 
 /** The word choices for one picture of the mosaic, everyday word first. */
@@ -237,12 +242,12 @@ export interface ObjectWords {
   confidence: number
 }
 
-function wordChoice(w: unknown): WordChoice | null {
+function wordChoice(w: unknown, lang: LanguageProfile): WordChoice | null {
   const o = (w && typeof w === 'object' ? w : {}) as Record<string, unknown>
   const hanzi = text(o.hanzi)
   if (!hanzi) return null
-  const level = WORD_LEVELS.find((l) => l === text(o.level).toUpperCase())
-  return { hanzi, pinyin: normalizePinyin(text(o.pinyin)), meaning: text(o.meaning), kind: o.kind === 'specific' ? 'specific' : 'everyday', level }
+  const level = lang.levels.find((l) => l === text(o.level).toUpperCase())
+  return { hanzi, pinyin: lang.normalizeReading(text(o.pinyin)), meaning: text(o.meaning), kind: o.kind === 'specific' ? 'specific' : 'everyday', level }
 }
 
 /**
@@ -250,17 +255,17 @@ function wordChoice(w: unknown): WordChoice | null {
  * everyday ones first (the first word counts as everyday when none is marked so). Later
  * duplicates of a number and numbers outside the mosaic are dropped.
  */
-export function validateNames(json: unknown, count: number): Map<number, ObjectWords> {
+export function validateNames(json: unknown, count: number, lang: LanguageProfile = ZH): Map<number, ObjectWords> {
   const names = new Map<number, ObjectWords>()
   for (const o of objectsOf(json)) {
     const index = o.index
     if (typeof index !== 'number' || !Number.isInteger(index) || index < 1 || index > count || names.has(index)) continue
-    const all = (Array.isArray(o.words) ? o.words : []).map(wordChoice).filter((w): w is WordChoice => w !== null)
+    const all = (Array.isArray(o.words) ? o.words : []).map((w) => wordChoice(w, lang)).filter((w): w is WordChoice => w !== null)
     const distinct = all.filter((w, i) => all.findIndex((v) => v.hanzi === w.hanzi) === i)
     const words = [...distinct.filter((w) => w.kind === 'everyday'), ...distinct.filter((w) => w.kind === 'specific')].slice(0, 3)
     if (words.length && !words.some((w) => w.kind === 'everyday')) words[0] = { ...words[0]!, kind: 'everyday' }
     const c = o.category && typeof o.category === 'object' ? (o.category as Record<string, unknown>) : undefined
-    const category = c && text(c.hanzi) ? { hanzi: text(c.hanzi), pinyin: normalizePinyin(text(c.pinyin)), meaning: text(c.meaning) } : undefined
+    const category = c && text(c.hanzi) ? { hanzi: text(c.hanzi), pinyin: lang.normalizeReading(text(c.pinyin)), meaning: text(c.meaning) } : undefined
     const confidence = typeof o.confidence === 'number' ? Math.min(1, Math.max(0, o.confidence)) : 0
     names.set(index, { words, category, confidence })
   }
@@ -283,16 +288,59 @@ export function defaultChoice(words: readonly WordChoice[], learner: LearnerLeve
 }
 
 /** Objects with a usable box from an OBJECT_FIND_TASK reply. */
-export function validateFound(json: unknown): FoundObject[] {
+export function validateFound(json: unknown, lang: LanguageProfile = ZH): FoundObject[] {
   return objectsOf(json).flatMap((o) => {
     const box = parseBox(o.box)
-    const n = named(o)
+    const n = named(o, lang)
     return box && n.hanzi ? [{ ...n, box }] : []
   })
 }
 
-const NAME_TASKS: Record<LearnLang, JsonTask> = { 'zh-Hant': OBJECT_NAME_TASK }
-const FIND_TASKS: Record<LearnLang, JsonTask> = { 'zh-Hant': OBJECT_FIND_TASK }
+const JA_WORD_RULES = `For each object:
+- hanzi (the field keeps this name): the everyday word a person in Japan uses for it, written as Japanese usually writes it: 冷蔵庫, 自転車, ゴミ箱, エアコン, スリッパ. Prefer the common general word (コップ) over a brand or a very rare term; use a more specific word only when it is just as common (マグカップ).
+- pinyin (the field keeps this name): ${JA_READING}.
+- meaning: a short English meaning (1-4 words).
+- confidence: a number from 0 to 1: how sure you are what the object is and that the word fits.`
+
+const JA_NAME_SYSTEM = `A learner of Japanese took a photo of things around them and picked some objects to learn the words for. You are given ONE image: a grid of numbered pictures, filled row by row from the top left. Each picture shows one object cut out of the photo, with a little of its surroundings. Reply with JSON only.
+
+Name the object in the middle of each numbered picture. A guess from an object detector may be listed for a picture: it is often right but can be wrong or too general, so trust what you see.
+
+For each object give 1 to 3 words, from general to specific, so the learner can choose:
+- The "everyday" word, always first: the basic word a child or a beginner in Japan learns for this kind of thing (靴, コップ, 椅子, ペン, かばん).
+- Up to 2 "specific" words, only when the object clearly is a particular kind and the word is common in Japan (スニーカー for sneakers, マグカップ for a mug, ボールペン for a ballpoint pen). Leave them out when the everyday word is already the exact name (リモコン, マウス).
+
+For each word:
+- hanzi (the field keeps this name): the word as Japanese usually writes it, in kanji and kana or in katakana.
+- pinyin (the field keeps this name): ${JA_READING}.
+- meaning: a short English meaning (1-4 words).
+- kind: "everyday" or "specific".
+- level: your estimate of the JLPT level at which learners usually meet the word: N5 (easiest), N4, N3, N2 or N1.
+
+Also for each object:
+- category: the broad group it belongs to, for sorting cards (衣類 clothing, 文房具 stationery, 電化製品 appliances, 食器 tableware, 家具 furniture, 食べ物 food, おもちゃ toys, 乗り物 vehicles…), with its reading in "pinyin", or null.
+- confidence: a number from 0 to 1: how sure you are what the object is.
+If you cannot tell what a picture shows, give no words and a low confidence.`
+
+const JA_NAME_SHAPE = `Reply with a JSON object of exactly this shape:
+{"objects":[{"index":1,"words":[{"hanzi":"靴","pinyin":"くつ","meaning":"shoes","kind":"everyday","level":"N5"},{"hanzi":"スニーカー","pinyin":"スニーカー","meaning":"sneakers","kind":"specific","level":"N3"}],"category":{"hanzi":"衣類","pinyin":"いるい","meaning":"clothing"},"confidence":0.9}]}`
+
+/** Bump when a Japanese object prompt changes. */
+export const JA_OBJECT_PROMPT_VERSION = 1
+
+/** Names the objects of a mosaic in Japanese, with JLPT levels. */
+export const JA_OBJECT_NAME_TASK: JsonTask = nameTask(JA_OBJECT_PROMPT_VERSION, JA_NAME_SYSTEM, JA_NAME_SHAPE, languageOf('ja').levels)
+
+/** Finds and names objects in a whole photo, in Japanese. */
+export const JA_OBJECT_FIND_TASK: JsonTask = {
+  ...OBJECT_FIND_TASK,
+  version: JA_OBJECT_PROMPT_VERSION,
+  system: FIND_SYSTEM.replace('A learner of Mandarin', 'A learner of Japanese').replace(WORD_RULES, JA_WORD_RULES),
+  jsonShape: FIND_SHAPE.replace('"hanzi":"杯子","pinyin":"bēizi"', '"hanzi":"コップ","pinyin":"コップ"'),
+}
+
+const NAME_TASKS: Record<LearnLang, JsonTask> = { 'zh-Hant': OBJECT_NAME_TASK, ja: JA_OBJECT_NAME_TASK }
+const FIND_TASKS: Record<LearnLang, JsonTask> = { 'zh-Hant': OBJECT_FIND_TASK, ja: JA_OBJECT_FIND_TASK }
 
 /** Naming numbered crops with words in `lang` (Chinese: {@link OBJECT_NAME_TASK}). */
 export const objectNameTask = (lang: LearnLang): JsonTask => NAME_TASKS[lang]

@@ -175,8 +175,8 @@ export async function nameChosen() {
       task: objectNameTask(lang.id),
     })
     recordUsage(config.provider, res.model || config.model, res.usage)
-    const names = validateNames(parseModelJson(res.text), chosen.length)
-    const context = { inDeck: await existingTermKeys(lang.id), known: termKeys(await knownHanziSet(lang.id), lang) }
+    const names = validateNames(parseModelJson(res.text), chosen.length, lang)
+    const context = { inDeck: await existingTermKeys(lang.id), known: termKeys(await knownHanziSet(lang.id), lang), lang }
     if (state.photo !== photo) return
     set({ names, context, lang: lang.id, picks: preselectAll(names, getSnapPrefs().learner, context), step: 'words' })
   } catch (e) {

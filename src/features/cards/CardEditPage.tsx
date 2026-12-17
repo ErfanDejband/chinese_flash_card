@@ -5,6 +5,7 @@ import { deleteCard, getCard, studyAgain } from '@/data/repositories/cards'
 import { getReviewState } from '@/data/repositories/review'
 import { getSettings } from '@/data/repositories/settings'
 import type { Card, ReviewState } from '@/domain/types'
+import type { LearnLang } from '@/domain/languages'
 import { useToday } from '@/hooks/useToday'
 import { boxLabel } from '@/ui/boxTones'
 import { Button } from '@/ui/Button'
@@ -17,6 +18,7 @@ import { reviewModeInfo } from '@/ui/reviewModes'
 import { targetFromParams, targetQuery } from '@/features/decks/target'
 import { useSettings } from '@/hooks/useDeck'
 import { useDecks } from '@/hooks/useDecks'
+import { useLanguages } from '@/hooks/useLanguages'
 import { ExampleSentence } from '@/ui/ExampleSentence'
 import { MediaImage } from '@/ui/MediaImage'
 import { Reading } from '@/ui/Reading'
@@ -35,7 +37,7 @@ function Progress({ card, state, fromClass }: { card: Card; state?: ReviewState;
           : 'Added manually'
   return (
     <div className="mb-6 rounded-2xl border border-line bg-surface p-4 text-sm text-muted">
-      {settings && !card.learnedAt && <p className="mb-1 text-xs font-semibold tracking-wide uppercase">{reviewModeInfo(settings.reviewMode).label}</p>}
+      {settings && !card.learnedAt && <p className="mb-1 text-xs font-semibold tracking-wide uppercase">{reviewModeInfo(settings.reviewMode, settings.learning).label}</p>}
       {card.learnedAt ? (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <p className="min-w-0 flex-1">
@@ -67,15 +69,17 @@ function Progress({ card, state, fromClass }: { card: Card; state?: ReviewState;
 }
 
 /** A card of a joined class: shown, not edited (the teacher's updates would overwrite edits). */
-function ClassCardView({ card, deckTitle, teacher }: { card: Card; deckTitle: string; teacher?: string }) {
+function ClassCardView({ card, deckTitle, teacher, lang }: { card: Card; deckTitle: string; teacher?: string; lang?: LearnLang }) {
   return (
     <section className="rounded-3xl border border-line bg-surface p-5">
       <p className="mb-4 rounded-xl bg-sunken px-3 py-2 text-sm text-muted">
         From {teacher ? `${teacher}’s` : 'your teacher’s'} class “{deckTitle}”. Your teacher keeps this card up to date, so it can’t be edited here; you can remove it for yourself.
       </p>
       {card.imageId && <MediaImage id={card.imageId} alt="" className="mb-4 max-h-56 w-full rounded-2xl p-2" />}
-      <Hanzi className="block text-5xl">{card.hanzi}</Hanzi>
-      <Reading pinyin={card.pinyin} hanzi={card.hanzi} className="mt-1 block text-xl text-accent" />
+      <Hanzi lang={lang} className="block text-5xl">
+        {card.hanzi}
+      </Hanzi>
+      <Reading pinyin={card.pinyin} hanzi={card.hanzi} lang={lang} className="mt-1 block text-xl text-accent" />
       {card.meaning && <p className="mt-2 text-lg">{card.meaning}</p>}
       {card.example && <ExampleSentence example={card.example} word={card.hanzi} className="mt-3" />}
       {card.notes && <p className="mt-3 text-sm whitespace-pre-line text-muted">{card.notes}</p>}
@@ -91,6 +95,7 @@ export function CardEditPage() {
   const [flash, setFlash] = useState<string>()
   const [params, setParams] = useSearchParams()
   const decks = useDecks()
+  const languages = useLanguages()
 
   // undefined = loading, null = not found
   const card = useLiveQuery(async () => (id ? ((await getCard(id)) ?? null) : null), [id])
@@ -121,7 +126,7 @@ export function CardEditPage() {
   return (
     <>
       <PageHeader
-        title={existing ? <Hanzi>{existing.hanzi}</Hanzi> : 'New card'}
+        title={existing ? <Hanzi lang={languages?.ofCard(existing).id}>{existing.hanzi}</Hanzi> : 'New card'}
         back="/cards"
         actions={
           existing && (
@@ -138,7 +143,7 @@ export function CardEditPage() {
         </p>
       )}
       {classDeck && existing ? (
-        <ClassCardView card={existing} deckTitle={classDeck.title} teacher={classDeck.teacher} />
+        <ClassCardView card={existing} deckTitle={classDeck.title} teacher={classDeck.teacher} lang={languages?.ofCard(existing).id} />
       ) : (
         <CardForm
           key={`${existing?.id ?? 'new'}-${formKey}`}

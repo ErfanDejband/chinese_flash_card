@@ -48,3 +48,16 @@ describe('decodeText', () => {
     expect(decodeText(broken).encoding).toBe('utf-8')
   })
 })
+
+describe('decodeText: Japanese', () => {
+  const JA = '単語,読み,意味\r\n猫,ねこ,cat\r\n食べる,たべる,to eat\r\nコーヒー,コーヒー,coffee\r\n'
+  // JA in Shift-JIS, as Excel on a Japanese Windows saves a CSV.
+  const SJIS =
+    '92508cea2c93c782dd2c88d396a10d0a944c2c82cb82b12c6361740d0a904882d782e92c82bd82d782e92c746f206561740d0a8352815b8371815b2c8352815b8371815b2c636f666665650d0a'
+
+  it('reads Shift-JIS, and still Big5 and GBK', () => {
+    expect(decodeText(hex(SJIS))).toEqual({ text: JA, encoding: 'shift_jis' })
+    expect(decodeText(hex(BIG5)).encoding).toBe('big5')
+    expect(decodeText(hex(GBK)).encoding).toBe('gb18030')
+  })
+})

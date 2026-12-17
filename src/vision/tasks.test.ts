@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { languageOf } from '@/domain/languages'
 import { ModelOutputError } from '@/import/ai/parse'
 import { cellPosition, mosaicLayout } from './mosaic'
 import { defaultChoice, nameInput, validateFound, validateNames } from './tasks'
@@ -102,5 +103,45 @@ describe('validateFound', () => {
     })
     expect(found).toHaveLength(1)
     expect(found[0]).toMatchObject({ hanzi: '杯子', box: [420, 130, 610, 260] })
+  })
+})
+
+describe('Japanese names', () => {
+  const ja = languageOf('ja')
+  const reply = {
+    objects: [
+      {
+        index: 1,
+        words: [
+          { hanzi: '靴', pinyin: 'くつ', meaning: 'shoes', kind: 'everyday', level: 'N5' },
+          { hanzi: 'スニーカー', pinyin: 'ｽﾆｰｶｰ', meaning: 'sneakers', kind: 'specific', level: 'n3' },
+          { hanzi: '運動靴', pinyin: 'うんどうぐつ', meaning: 'sports shoes', kind: 'specific', level: 'A2' },
+        ],
+        category: { hanzi: '衣類', pinyin: 'いるい', meaning: 'clothing' },
+        confidence: 0.9,
+      },
+    ],
+  }
+
+  it('keep JLPT levels and kana readings', () => {
+    const words = validateNames(reply, 1, ja).get(1)!.words
+    expect(words.map((w) => [w.hanzi, w.pinyin, w.level])).toEqual([
+      ['靴', 'くつ', 'N5'],
+      ['スニーカー', 'スニーカー', 'N3'],
+      ['運動靴', 'うんどうぐつ', undefined],
+    ])
+    // Read as Chinese, JLPT levels mean nothing.
+    expect(validateNames(reply, 1).get(1)!.words[0]!.level).toBeUndefined()
+  })
+
+  it('preselect by the JLPT order: N4 is early, N2 isn’t', () => {
+    const words = [
+      { hanzi: '靴', pinyin: 'くつ', meaning: 'shoes', kind: 'everyday' as const, level: 'N5' },
+      { hanzi: '運動靴', pinyin: 'うんどうぐつ', meaning: 'sneakers', kind: 'specific' as const, level: 'N2' },
+      { hanzi: 'スニーカー', pinyin: 'スニーカー', meaning: 'sneakers', kind: 'specific' as const, level: 'N4' },
+    ]
+    expect(defaultChoice(words, 'intermediate', ja.levels)).toBe(2)
+    expect(defaultChoice(words.slice(0, 2), 'intermediate', ja.levels)).toBe(0)
+    expect(defaultChoice(words.slice(0, 2), 'advanced', ja.levels)).toBe(1)
   })
 })

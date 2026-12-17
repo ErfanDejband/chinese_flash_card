@@ -168,7 +168,7 @@ export function buildDrafts(table: ParsedTable, roles: readonly ColumnRole[], op
       meaning = rest.join('\n')
     }
     meaning = lines(meaning).join('; ')
-    hanzi = cleanHanzi(traditional ? traditionalOf(cleanHanzi(hanzi), ctx.isSimplified) : hanzi)
+    hanzi = lang.normalizeTerm(cleanHanzi(traditional ? traditionalOf(cleanHanzi(hanzi), ctx.isSimplified) : hanzi))
     pinyin = lang.normalizeReading(pinyin)
 
     let exampleHanzi = lines(pick(row, roles, 'example', ' ')).join(' ')

@@ -1,17 +1,18 @@
 import { MY_CARDS } from '../library'
 import type { Id } from '../types'
 import type { LanguageProfile, LearnLang } from './types'
+import { JA } from './ja'
 import { ZH_HANT } from './zhHant'
 
-export type { LanguageExtras, LanguageProfile, LearnLang, VoiceRule } from './types'
+export type { LanguageExtras, LanguageLabels, LanguageProfile, LearnLang, VoiceRule } from './types'
 
 /** Decks, settings, classes and known words without a language are Chinese: everything made before languages. */
 export const DEFAULT_LANGUAGE: LearnLang = 'zh-Hant'
 
-const PROFILES: Record<LearnLang, LanguageProfile> = { 'zh-Hant': ZH_HANT }
+const PROFILES: Record<LearnLang, LanguageProfile> = { 'zh-Hant': ZH_HANT, ja: JA }
 
 /** Languages a deck can teach, in the order they're offered. */
-export const LEARN_LANGS: readonly LearnLang[] = ['zh-Hant']
+export const LEARN_LANGS: readonly LearnLang[] = ['zh-Hant', 'ja']
 
 export function isLearnLang(value: unknown): value is LearnLang {
   return typeof value === 'string' && Object.hasOwn(PROFILES, value)
