@@ -181,6 +181,11 @@ export interface ReviewLogEntry {
   result: ReviewResult
   fromBox: number
   toBox: number
+  /**
+   * An answer while practising learned cards: it moved nothing (`fromBox` = `toBox`). It counts for the
+   * streak, the calendar and the last 7 days, but not for the boxes over time or the most forgotten.
+   */
+  practice?: true
 }
 
 export interface BoxConfig {

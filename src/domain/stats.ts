@@ -70,7 +70,7 @@ function periodStats(entries: ReviewLogEntry[]): PeriodStats {
     reviews: entries.length,
     knew,
     knewPct: entries.length ? Math.round((knew / entries.length) * 100) : null,
-    newCards: entries.filter((e) => e.fromBox === 0).length,
+    newCards: entries.filter((e) => e.fromBox === 0 && !e.practice).length,
     daysStudied: new Set(entries.map((e) => dayOf(e.at))).size,
   }
 }
@@ -108,7 +108,7 @@ export function boxHistory(
   weeks = 12,
 ): BoxSnapshot[] {
   const cardById = new Map(cards.map((c) => [c.id, c]))
-  const entries = log.filter((e) => e.mode === mode).sort((a, b) => a.at - b.at)
+  const entries = log.filter((e) => e.mode === mode && !e.practice).sort((a, b) => a.at - b.at)
   const boxOf = new Map<Id, number>()
   const snapshots: BoxSnapshot[] = []
   let next = 0
@@ -136,7 +136,7 @@ export interface ForgottenCard {
 export function mostForgotten(log: ReviewLogEntry[], mode: ReviewMode): ForgottenCard[] {
   const byCard = new Map<Id, ForgottenCard>()
   for (const e of log) {
-    if (e.mode !== mode || e.result !== 'forgot') continue
+    if (e.mode !== mode || e.result !== 'forgot' || e.practice) continue
     const f = byCard.get(e.cardId) ?? { cardId: e.cardId, forgot: 0, lastForgotAt: 0 }
     f.forgot++
     f.lastForgotAt = Math.max(f.lastForgotAt, e.at)

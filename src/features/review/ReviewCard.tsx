@@ -31,13 +31,15 @@ interface Props {
   voiceURI?: string
   /** The card's language; Chinese by default. */
   lang?: LanguageProfile
+  /** Practising a learned card: no box, nothing moves. */
+  practice?: boolean
 }
 
 function Chip({ children, className = 'bg-sunken text-muted' }: { children: string; className?: string }) {
   return <span className={`rounded-full px-3 py-1 text-xs font-bold tracking-wide uppercase ${className}`}>{children}</span>
 }
 
-export function ReviewCard({ card, box, attempt, revealed, mode, voiceURI, lang = languageOf(DEFAULT_LANGUAGE) }: Props) {
+export function ReviewCard({ card, box, attempt, revealed, mode, voiceURI, lang = languageOf(DEFAULT_LANGUAGE), practice = false }: Props) {
   const pictureHere = !useMediaUrl(card.imageId).missing
   const kind = promptKind(card, mode, pictureHere)
   const canSpeak = speechSupported()
@@ -61,6 +63,8 @@ export function ReviewCard({ card, box, attempt, revealed, mode, voiceURI, lang 
         {attempt > 1 ? (
           // Already answered (forgotten) this session: its box has changed, so show only that it's a re-ask.
           <Chip className="bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300">{`Again · try ${attempt}`}</Chip>
+        ) : practice ? (
+          <Chip className="bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">🎓 Learned</Chip>
         ) : (
           <Chip>{box === 0 ? 'New card' : boxLabel(box)}</Chip>
         )}

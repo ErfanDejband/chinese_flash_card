@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { joinDeck } from '../deck'
 import { DEFAULT_LEITNER } from '../leitner/config'
 import { makeCard, makeState } from '../testing'
-import { planSession } from './plan'
+import { planPractice, planSession, PRACTICE_SIZE } from './plan'
 
 const TODAY = '2026-09-25'
 
@@ -86,5 +86,33 @@ describe('planSession with a scope', () => {
     ])
     const plan = planSession(entries, { kind: 'new', count: 10 }, { ...opts, lessonRanks: ranks })
     expect(plan.newIds).toEqual([l1a.id, mine.id, l1b.id, l3a.id, loose.id])
+  })
+})
+
+describe('planPractice', () => {
+  const learned = (learnedAt: number, overrides = {}) => makeCard({ learnedAt, ...overrides })
+
+  it('takes the learned cards seen longest ago, shuffled', () => {
+    const cards = [learned(500), learned(100), learned(300), learned(200), makeCard(), learned(50, { deletedAt: 60 })]
+    // The card learned at 100 was practised since, at 900.
+    const lastSeen = new Map([[cards[1]!.id, 900]])
+    const ids = planPractice(cards, lastSeen, { count: 2, random: () => 0 })
+    expect(new Set(ids)).toEqual(new Set([cards[3]!.id, cards[2]!.id]))
+    expect(planPractice(cards, lastSeen, { random: () => 0.99 }).length).toBe(4)
+  })
+
+  it('asks 20 by default, keeps to the scope and plans nothing without learned cards', () => {
+    const many = Array.from({ length: 30 }, (_, i) => learned(i + 1, { deckId: i % 2 ? 'd1' : 'default' }))
+    expect(planPractice(many, new Map())).toHaveLength(PRACTICE_SIZE)
+    const inDeck = planPractice(many, new Map(), { scope: { kind: 'deck', deckId: 'd1' } })
+    expect(inDeck).toHaveLength(15)
+    expect(inDeck.every((id) => many.find((c) => c.id === id)!.deckId === 'd1')).toBe(true)
+    expect(planPractice([makeCard()], new Map())).toEqual([])
+    expect(planPractice([], new Map())).toEqual([])
+  })
+
+  it('isn’t planned by planSession', () => {
+    const cards = [learned(1)]
+    expect(planSession(joinDeck(cards, [], 'image_to_word', 0), { kind: 'practice' }, opts)).toEqual({ cardIds: [], newIds: [] })
   })
 })

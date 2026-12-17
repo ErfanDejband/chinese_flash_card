@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { DEFAULT_LEITNER } from '@/domain/leitner/config'
 import { ALL_TABLES, db } from '../db'
-import { createCard, createCards, deleteCard, listActiveCards, listLearned, loadDeck, studyAgain } from './cards'
+import { createCard, createCards, deleteCard, lastSeenAt, listActiveCards, listLearned, loadDeck, loadLearnedEntries, studyAgain } from './cards'
 import { createDeck } from './decks'
 import { saveShare } from './classStore'
-import { listReviewLog, loadStatsData, recordAnswer, undoAnswer } from './review'
+import { listReviewLog, loadStatsData, recordAnswer, recordPractice, undoAnswer } from './review'
 
 beforeEach(async () => {
   await Promise.all(ALL_TABLES().map((t) => t.clear()))
@@ -156,5 +156,70 @@ describe('learned cards', () => {
     expect((await db.cards.get(card.id))!.learnedAt).toBeUndefined()
     expect((await loadDeck())[0]!.state).toMatchObject({ box: 1, dueOn: '2026-09-28' })
     expect(await listLearned()).toEqual([])
+  })
+
+  it('go back due tomorrow after a practice', async () => {
+    const card = await inLastBox()
+    await recordAnswer(card.id, 'knew', DEFAULT_LEITNER, day(25))
+    await studyAgain(card.id, 'image_to_word', day(28), 'tomorrow')
+    expect((await loadDeck())[0]!.state).toMatchObject({ box: 1, dueOn: '2026-09-29' })
+  })
+})
+
+describe('practising learned cards', () => {
+  async function learned(hanzi: string, at: number) {
+    const card = await createCard({ hanzi, pinyin: 'x' }, day(1).getTime())
+    await db.reviewStates.update(`${card.id}:image_to_word`, { box: 5, dueOn: '2026-09-25', introducedOn: '2026-09-01' })
+    await recordAnswer(card.id, 'knew', DEFAULT_LEITNER, day(at))
+    return card
+  }
+
+  it('loads learned cards only, with a fresh state in a direction they have none', async () => {
+    const a = await learned('老師', 25)
+    await createCard({ hanzi: '學生', pinyin: 'xuéshēng' }, day(2).getTime())
+    expect((await loadLearnedEntries()).map((e) => [e.card.hanzi, e.state.box, e.state.dueOn])).toEqual([['老師', 5, null]])
+    expect((await loadLearnedEntries('listening')).map((e) => [e.card.id, e.state.box])).toEqual([[a.id, 0]])
+  })
+
+  it('logs the answer as practice and changes nothing else; undo takes it back', async () => {
+    const card = await learned('老師', 25)
+    const before = { card: await db.cards.get(card.id), state: await db.reviewStates.get(`${card.id}:image_to_word`) }
+    const token = await recordPractice(card.id, 'forgot', 'image_to_word', day(27))
+    expect(token).toMatchObject({ practice: true })
+    expect(token.prevState).toBeUndefined()
+    expect(await db.cards.get(card.id)).toEqual(before.card)
+    expect(await db.reviewStates.get(`${card.id}:image_to_word`)).toEqual(before.state)
+    const log = await listReviewLog(card.id)
+    expect(log.map((l) => [l.result, l.fromBox, l.toBox, l.practice])).toEqual([
+      ['knew', 5, 5, undefined],
+      ['forgot', 5, 5, true],
+    ])
+    expect(await lastSeenAt([card.id])).toEqual(new Map([[card.id, day(27).getTime()]]))
+
+    await undoAnswer(token, day(27).getTime() + 1)
+    expect((await listReviewLog(card.id)).map((l) => l.practice)).toEqual([undefined])
+    expect(await db.syncTombstones.get(token.logId)).toBeDefined()
+    expect(await db.reviewStates.get(`${card.id}:image_to_word`)).toEqual(before.state)
+    expect((await db.cards.get(card.id))!.learnedAt).toBe(day(25).getTime())
+  })
+
+  it('logs a card learned in another direction from box 0', async () => {
+    const card = await learned('老師', 25)
+    await recordPractice(card.id, 'knew', 'listening', day(27))
+    expect((await listReviewLog(card.id)).at(-1)).toMatchObject({ mode: 'listening', fromBox: 0, toBox: 0, practice: true })
+    expect(await db.reviewStates.get(`${card.id}:listening`)).toBeUndefined()
+  })
+
+  it('knows when cards were last seen', async () => {
+    const a = await learned('老師', 25)
+    const b = await learned('學生', 26)
+    await recordPractice(a.id, 'knew', 'listening', day(28))
+    expect(await lastSeenAt([a.id, b.id, 'none'])).toEqual(
+      new Map([
+        [a.id, day(28).getTime()],
+        [b.id, day(26).getTime()],
+      ]),
+    )
+    expect(await lastSeenAt([])).toEqual(new Map())
   })
 })

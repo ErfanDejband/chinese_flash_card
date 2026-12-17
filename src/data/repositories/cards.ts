@@ -1,10 +1,10 @@
 import { joinDeck, type DeckEntry } from '@/domain/deck'
 import { newId } from '@/domain/ids'
 import { MY_CARDS } from '@/domain/library'
-import { toLocalDate } from '@/domain/dates'
+import { addDays, toLocalDate } from '@/domain/dates'
 import { newReviewState, reviewStateId } from '@/domain/leitner/scheduler'
 import { cardLanguage, deckLanguage, languageOf, termKeys, type LanguageProfile, type LearnLang } from '@/domain/languages'
-import type { Card, CardSource, Example, Id, ReviewMode } from '@/domain/types'
+import type { Card, CardSource, Example, Id, ReviewMode, Timestamp } from '@/domain/types'
 import { db } from '../db'
 import { loadLanguageSource } from './languages'
 import { putMedia, type NewMedia } from './media'
@@ -197,19 +197,36 @@ export async function listLearned(): Promise<Card[]> {
   return rows.sort((a, b) => b.learnedAt! - a.learnedAt!)
 }
 
+/** Learned cards joined with their review state for `mode` (a fresh one where they have none), for practising. */
+export async function loadLearnedEntries(mode: ReviewMode = DEFAULT_MODE, now = Date.now()): Promise<DeckEntry[]> {
+  const cards = await listLearned()
+  const states = await db.reviewStates.bulkGet(cards.map((c) => reviewStateId(c.id, mode)))
+  return cards.map((card, i) => ({ card, state: states[i] ?? newReviewState(card.id, mode, now) }))
+}
+
+/** When each card was last answered (any direction, practice included); cards never answered are left out. */
+export async function lastSeenAt(cardIds: readonly Id[]): Promise<Map<Id, Timestamp>> {
+  const seen = new Map<Id, Timestamp>()
+  if (!cardIds.length) return seen
+  for (const e of await db.reviewLog.where('cardId').anyOf([...cardIds]).toArray()) seen.set(e.cardId, Math.max(seen.get(e.cardId) ?? 0, e.at))
+  return seen
+}
+
 /**
- * Back into review: the card is no longer learned, and in `mode` it starts again in box 1, due today.
- * Its picture was deleted when it was learned; "No picture" → Add pictures can make a new one.
+ * Back into review: the card is no longer learned, and in `mode` it starts again in box 1, due today
+ * (or tomorrow, for a word just practised). Its picture was deleted when it was learned; "No picture" →
+ * Add pictures can make a new one.
  */
-export async function studyAgain(id: Id, mode: ReviewMode = DEFAULT_MODE, now = new Date()): Promise<void> {
+export async function studyAgain(id: Id, mode: ReviewMode = DEFAULT_MODE, now = new Date(), due: 'today' | 'tomorrow' = 'today'): Promise<void> {
   const at = now.getTime()
   const today = toLocalDate(now)
+  const dueOn = due === 'tomorrow' ? addDays(today, 1) : today
   await db.transaction('rw', db.cards, db.reviewStates, async () => {
     const card = await db.cards.get(id)
     if (!card || card.deletedAt !== undefined || card.learnedAt === undefined) return
     const { learnedAt: _learned, ...rest } = card
     await db.cards.put({ ...rest, updatedAt: at })
     const state = (await db.reviewStates.get(reviewStateId(id, mode))) ?? newReviewState(id, mode, at)
-    await db.reviewStates.put({ ...state, box: 1, dueOn: today, introducedOn: state.introducedOn ?? today, updatedAt: at })
+    await db.reviewStates.put({ ...state, box: 1, dueOn, introducedOn: state.introducedOn ?? today, updatedAt: at })
   })
 }

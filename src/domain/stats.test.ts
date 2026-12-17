@@ -165,3 +165,17 @@ describe('calendar helpers', () => {
     expect(activityLevel(reviews, max)).toBe(level)
   })
 })
+
+describe('practice answers', () => {
+  const practice = (e: ReviewLogEntry): ReviewLogEntry => ({ ...e, practice: true })
+
+  it('count for activity and the last 7 days, not for boxes, new cards or the most forgotten', () => {
+    const log = [entry('a', '2026-10-09', 'knew', 0, 2), practice(entry('b', '2026-10-09', 'forgot', 0, 0)), practice(entry('a', '2026-10-10', 'forgot', 2, 2))]
+    expect(dailyActivity(log).get('2026-10-09')).toEqual({ reviews: 2, knew: 1, forgot: 1 })
+    expect(streaks(dailyActivity(log).keys(), '2026-10-10').current).toBe(2)
+    expect(periodSummary(log, '2026-10-10').current).toMatchObject({ reviews: 3, newCards: 1 })
+    expect(mostForgotten(log, 'image_to_word')).toEqual([])
+    const cards = [makeCard({ id: 'a' }), makeCard({ id: 'b' })]
+    expect(boxHistory(log, 'image_to_word', cards, DEFAULT_LEITNER, '2026-10-10', 1)[0]!.counts).toEqual([0, 1, 0, 0, 0])
+  })
+})

@@ -2,11 +2,12 @@ import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { studyAgain } from '@/data/repositories/cards'
 import { toLocalDate } from '@/domain/dates'
-import { inScope, parseScope } from '@/domain/scope'
+import { inScope, parseScope, scopedLink } from '@/domain/scope'
+import { PRACTICE_SIZE } from '@/domain/session/plan'
 import { matchesQuery } from '@/domain/search'
 import { useLearnedCards, useSettings } from '@/hooks/useDeck'
 import { useDecks } from '@/hooks/useDecks'
-import { Button } from '@/ui/Button'
+import { Button, ButtonLink } from '@/ui/Button'
 import { mediumDate, plural } from '@/ui/format'
 import { Hanzi } from '@/ui/Hanzi'
 import { Icon } from '@/ui/icons'
@@ -32,6 +33,7 @@ export function LearnedPage() {
   if (!learned || !settings || !decks) return <Loading />
 
   const deck = scope.kind === 'deck' ? decks.find((d) => d.id === scope.deckId) : undefined
+  const here = params.size ? `/learned?${params}` : '/learned'
   const inThis = learned.filter((c) => inScope(c, scope))
   const results = inThis.filter((c) => matchesQuery(c, query))
 
@@ -47,6 +49,21 @@ export function LearnedPage() {
         Cards you knew again in the last box. They’re out of review and their pictures were removed to save space, but they still count when you add words, so
         you won’t get the same card twice.
       </p>
+
+      {inThis.length > 0 && (
+        <div className="mb-4 flex items-center gap-3 rounded-2xl border border-emerald-300 bg-surface px-4 py-3 dark:border-emerald-800">
+          <div className="min-w-0 flex-1 text-sm">
+            <div className="font-semibold">Practise learned words</div>
+            <div className="text-muted">
+              {inThis.length <= PRACTICE_SIZE ? (inThis.length === 1 ? 'Your learned card' : `All ${inThis.length}`) : `The ${PRACTICE_SIZE} you haven’t seen for longest`}
+              , without putting {inThis.length === 1 ? 'it' : 'them'} back in the boxes.
+            </div>
+          </div>
+          <ButtonLink to={scopedLink('/review', scope, [['practise', 'learned']])} state={{ from: here }} size="sm">
+            Practise
+          </ButtonLink>
+        </div>
+      )}
 
       {inThis.length > 0 && (
         <label className="relative mb-3 block">

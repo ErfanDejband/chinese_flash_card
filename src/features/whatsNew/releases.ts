@@ -19,6 +19,16 @@ export interface Release {
  */
 export const RELEASES: readonly Release[] = [
   {
+    id: '2026-12-17',
+    title: 'Practise learned words',
+    items: [
+      {
+        text: 'Go over your learned words without putting them back in the boxes: Practise on the 🎓 Learned page (or next to it on Home) asks 20 of them, those you haven’t seen for longest. Forgot one? At the end you can put it back in review.',
+        to: '/learned',
+      },
+    ],
+  },
+  {
     id: '2026-12-06',
     title: 'Learned cards',
     items: [

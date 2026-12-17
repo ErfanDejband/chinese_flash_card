@@ -153,9 +153,17 @@ export function DashboardPage() {
         {/* Left-aligned: the Add card button floats over the right side on phones. */}
         <div className="mt-4 flex flex-col items-start gap-1 text-sm">
           {learnedCount > 0 && (
-            <Link to={boxQuery ? `/learned?${boxQuery}` : '/learned'} className="font-semibold text-accent">
-              🎓 {learnedCount} learned →
-            </Link>
+            <span className="flex flex-wrap items-baseline gap-x-2">
+              <Link to={boxQuery ? `/learned?${boxQuery}` : '/learned'} className="font-semibold text-accent">
+                🎓 {learnedCount} learned →
+              </Link>
+              <span className="text-muted" aria-hidden="true">
+                ·
+              </span>
+              <Link to={scopedLink('/review', scope, [['practise', 'learned']])} className="font-semibold text-accent">
+                Practise
+              </Link>
+            </span>
           )}
           {lastBox && lastBox.total > 0 && (
             <span className="text-muted">

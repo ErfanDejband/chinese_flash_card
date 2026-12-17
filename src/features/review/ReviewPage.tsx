@@ -1,17 +1,17 @@
 import { useEffect, useEffectEvent, useMemo, useReducer, useState, type ReactNode } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router'
-import { loadDeck } from '@/data/repositories/cards'
+import { lastSeenAt, loadDeck, loadLearnedEntries, studyAgain } from '@/data/repositories/cards'
 import { listDecks, listLessons } from '@/data/repositories/decks'
-import { recordAnswer, undoAnswer, type AnswerUndoToken } from '@/data/repositories/review'
+import { recordAnswer, recordPractice, undoAnswer, type AnswerUndoToken } from '@/data/repositories/review'
 import { loadLanguageSource } from '@/data/repositories/languages'
 import { getSettings } from '@/data/repositories/settings'
 import { toLocalDate } from '@/domain/dates'
 import type { DeckEntry } from '@/domain/deck'
 import { newCardPool } from '@/domain/deck'
-import { cardLanguage, languageOf, type LanguageSource } from '@/domain/languages'
+import { cardLanguage, languageOf, type LanguageSource, type LearnLang } from '@/domain/languages'
 import { lessonRanks } from '@/domain/library'
 import { inScope, parseScope, resolveScope, scopedLink, type StudyScope } from '@/domain/scope'
-import { planSession, type SessionPlan, type SessionRequest } from '@/domain/session/plan'
+import { planPractice, planSession, type SessionPlan, type SessionRequest } from '@/domain/session/plan'
 import {
   againProgress,
   attemptNumber,
@@ -24,7 +24,7 @@ import {
   sessionStats,
   startSession,
 } from '@/domain/session/reducer'
-import type { AppSettings, ReviewResult } from '@/domain/types'
+import type { AppSettings, Card, Id, ReviewMode, ReviewResult } from '@/domain/types'
 import { spokenText } from '@/domain/zhuyinSymbols'
 import { Tip } from '@/features/onboarding/Tip'
 import { speak, speechSupported } from '@/lib/speech'
@@ -39,6 +39,7 @@ import { ReviewCard } from './ReviewCard'
 
 function parseRequest(query: string): SessionRequest {
   const params = new URLSearchParams(query)
+  if (params.get('practise') === 'learned') return { kind: 'practice' }
   const count = Number(params.get('new'))
   if (params.has('new') && Number.isInteger(count) && count > 0) return { kind: 'new', count: Math.min(count, 200) }
   const box = Number(params.get('box'))
@@ -46,10 +47,11 @@ function parseRequest(query: string): SessionRequest {
   return { kind: 'daily' }
 }
 
-/** Where ✕ and "Back" lead: the Progress tab or a deck when the session was started there, else Home. */
+/** Where ✕ and "Back" lead: the Progress tab, a deck or the Learned list when the session was started there, else Home. */
 function useReturnTo(): { to: string; label: string; state: unknown } {
   const state = useLocation().state as { from?: unknown } | null
   if (state?.from === '/progress') return { to: '/progress', label: 'Back to progress', state }
+  if (typeof state?.from === 'string' && /^\/learned(\?|$)/.test(state.from)) return { to: state.from, label: 'Back to learned', state }
   if (typeof state?.from === 'string' && state.from.startsWith('/decks/')) return { to: state.from, label: 'Back to the deck', state }
   return { to: '/', label: 'Back to home', state }
 }
@@ -77,17 +79,26 @@ function ReviewLoader({ query }: { query: string }) {
   useEffect(() => {
     let active = true
     void getSettings().then(async (settings) => {
-      const [entries, decks, lessons, languages] = await Promise.all([loadDeck(settings.reviewMode), listDecks(), listLessons(), loadLanguageSource()])
-      if (!active) return
       const request = parseRequest(query)
+      const practice = request.kind === 'practice'
+      const [entries, decks, lessons, languages] = await Promise.all([
+        practice ? loadLearnedEntries(settings.reviewMode) : loadDeck(settings.reviewMode),
+        listDecks(),
+        listLessons(),
+        loadLanguageSource(),
+      ])
+      const lastSeen = practice ? await lastSeenAt(entries.map((e) => e.card.id)) : undefined
+      if (!active) return
       const scope = resolveScope(parseScope(new URLSearchParams(query)), decks, lessons)
-      const plan = planSession(entries, request, {
-        today: toLocalDate(new Date()),
-        config: settings.leitner,
-        newPerDay: settings.newPerDay,
-        scope,
-        lessonRanks: lessonRanks(decks, lessons),
-      })
+      const plan = lastSeen
+        ? { cardIds: planPractice(entries.map((e) => e.card), lastSeen, { scope }), newIds: [] }
+        : planSession(entries, request, {
+            today: toLocalDate(new Date()),
+            config: settings.leitner,
+            newPerDay: settings.newPerDay,
+            scope,
+            lessonRanks: lessonRanks(decks, lessons),
+          })
       setLoaded({ entries, settings, languages, plan, request, scope })
     })
     return () => {
@@ -106,6 +117,20 @@ function Shell({ children }: { children: ReactNode }) {
 
 function NothingToReview({ entries, request, scope }: Loaded) {
   const back = useReturnTo()
+  if (request.kind === 'practice') {
+    return (
+      <Shell>
+        <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
+          <div className="text-5xl">🎓</div>
+          <h1 className="text-2xl font-bold">No learned cards to practise</h1>
+          <p className="text-muted">A card you know again in the last box is learned. You can practise it here without putting it back in the boxes.</p>
+          <ButtonLink to={back.to} variant="secondary" size="lg" className="mt-6 w-full max-w-xs">
+            {back.label}
+          </ButtonLink>
+        </div>
+      </Shell>
+    )
+  }
   const pool = newCardPool(entries.filter((e) => inScope(e.card, scope))).length
   const extra = Math.min(pool, 5)
   return (
@@ -129,7 +154,8 @@ function NothingToReview({ entries, request, scope }: Loaded) {
   )
 }
 
-function ReviewSession({ entries, settings, languages, plan }: Loaded) {
+function ReviewSession({ entries, settings, languages, plan, request }: Loaded) {
+  const practice = request.kind === 'practice'
   const byId = useMemo(() => new Map(entries.map((e) => [e.card.id, e])), [entries])
   const [state, dispatch] = useReducer(sessionReducer, plan, (p) => startSession(p.cardIds, p.newIds))
   const [busy, setBusy] = useState(false)
@@ -158,7 +184,11 @@ function ReviewSession({ entries, settings, languages, plan }: Loaded) {
     setBusy(true)
     setError(undefined)
     try {
-      const undoToken = isFirstAnswer(state, cardId) ? await recordAnswer(cardId, result, settings.leitner, new Date(), settings.reviewMode) : undefined
+      const undoToken = !isFirstAnswer(state, cardId)
+        ? undefined
+        : practice
+          ? await recordPractice(cardId, result, settings.reviewMode)
+          : await recordAnswer(cardId, result, settings.leitner, new Date(), settings.reviewMode)
       dispatch({ type: 'answer', result, undoToken })
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not save the answer')
@@ -202,6 +232,47 @@ function ReviewSession({ entries, settings, languages, plan }: Loaded) {
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
   }, [])
+
+  if (finished && practice) {
+    const forgotten = Object.keys(state.firstResults).flatMap((id) => {
+      const card = state.firstResults[id] === 'forgot' ? byId.get(id)?.card : undefined
+      return card ? [card] : []
+    })
+    return (
+      <Shell>
+        <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
+          <div className="text-6xl">🎓</div>
+          <h1 className="text-2xl font-bold">Practice done</h1>
+          <dl className="my-4 grid w-full max-w-sm grid-cols-2 gap-3">
+            {[
+              ['Knew', stats.knew, 'text-emerald-600 dark:text-emerald-400'],
+              ['Forgot', stats.forgot, 'text-rose-600 dark:text-rose-400'],
+            ].map(([label, value, color]) => (
+              <div key={label} className="rounded-2xl border border-line bg-surface p-3">
+                <dd className={`text-3xl font-bold tabular-nums ${color}`}>{value}</dd>
+                <dt className="text-sm text-muted">{label}</dt>
+              </div>
+            ))}
+          </dl>
+          {forgotten.length > 0 ? (
+            <PracticeForgotten cards={forgotten} mode={settings.reviewMode} langOf={langOf} />
+          ) : (
+            <p className="mb-4 max-w-sm text-muted">You still know every one. They stay learned.</p>
+          )}
+          <div className="flex w-full max-w-xs flex-col gap-3">
+            <ButtonLink to={back.to} size="lg">
+              {back.label}
+            </ButtonLink>
+            {last && (
+              <Button variant="ghost" onClick={() => void undo()} disabled={busy}>
+                <Icon name="undo" className="size-5" /> Undo last answer
+              </Button>
+            )}
+          </div>
+        </div>
+      </Shell>
+    )
+  }
 
   if (finished) {
     const hardest = retriedCards(state)
@@ -328,6 +399,7 @@ function ReviewSession({ entries, settings, languages, plan }: Loaded) {
           voiceURI={settings.ttsVoiceURI}
           mode={settings.reviewMode}
           lang={langOf(entry.card)}
+          practice={practice}
         />
       )}
 
@@ -362,5 +434,63 @@ function ReviewSession({ entries, settings, languages, plan }: Loaded) {
         </div>
       </div>
     </Shell>
+  )
+}
+
+/**
+ * The words forgotten while practising learned cards. They stay learned unless put back: then they
+ * start again in Box 1, due tomorrow (they were just seen).
+ */
+function PracticeForgotten({ cards, mode, langOf }: { cards: Card[]; mode: ReviewMode; langOf: (card: Card) => { id: LearnLang } }) {
+  const [back, setBack] = useState<ReadonlySet<Id>>(new Set())
+  const [busy, setBusy] = useState(false)
+  const left = cards.filter((c) => !back.has(c.id))
+
+  async function putBack(ids: Id[]) {
+    if (busy || !ids.length) return
+    setBusy(true)
+    try {
+      const now = new Date()
+      for (const id of ids) await studyAgain(id, mode, now, 'tomorrow')
+      setBack((s) => new Set([...s, ...ids]))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section className="mb-4 w-full max-w-sm text-left">
+      <p className="mb-2 text-sm text-muted">
+        {cards.length === 1 ? 'This word stays learned' : 'These words stay learned'} unless you put {cards.length === 1 ? 'it' : 'them'} back in review (Box 1,
+        due tomorrow).
+      </p>
+      <ul className="divide-y divide-line rounded-2xl border border-line bg-surface">
+        {cards.map((card) => (
+          <li key={card.id} className="flex items-center gap-3 px-4 py-2">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-baseline gap-2">
+                <Hanzi lang={langOf(card).id} className="text-xl">
+                  {card.hanzi}
+                </Hanzi>
+                <Reading pinyin={card.pinyin} hanzi={card.hanzi} lang={langOf(card).id} className="min-w-0 truncate text-sm text-muted" />
+              </div>
+              {card.meaning && <div className="truncate text-sm text-muted">{card.meaning}</div>}
+            </div>
+            {back.has(card.id) ? (
+              <span className="text-sm text-emerald-700 dark:text-emerald-400">✓ Back in review</span>
+            ) : (
+              <Button size="sm" variant="secondary" disabled={busy} onClick={() => void putBack([card.id])}>
+                Put back in review
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+      {left.length > 1 && (
+        <Button variant="secondary" className="mt-3 w-full" disabled={busy} onClick={() => void putBack(left.map((c) => c.id))}>
+          Put all {left.length} back in review
+        </Button>
+      )}
+    </section>
   )
 }
