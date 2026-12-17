@@ -1,17 +1,18 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { createCard, listActiveCards, updateCard, validateCardDraft, type CardDraft } from '@/data/repositories/cards'
+import { createCard, listCardsIn, updateCard, validateCardDraft, type CardDraft } from '@/data/repositories/cards'
 import { knownHanziSet } from '@/data/repositories/knownWords'
 import { moveCards } from '@/data/repositories/decks'
 import { isGrammar, withGrammar } from '@/domain/grammar'
+import { DEFAULT_LANGUAGE, languageOf, termKeys } from '@/domain/languages'
 import { checkPinyin, suggestPinyin } from '@/domain/pinyin/suggest'
-import { normalizePinyin } from '@/domain/pinyin/tones'
 import type { Card } from '@/domain/types'
 import { symbolInfo } from '@/domain/zhuyinSymbols'
 import { TargetSelect } from '@/features/decks/TargetSelect'
 import { liveTarget, MY_CARDS_TARGET, type Target } from '@/features/decks/target'
 import { useDecks, useLessons } from '@/hooks/useDecks'
+import { useLanguages } from '@/hooks/useLanguages'
 import { Button } from '@/ui/Button'
 import { Icon } from '@/ui/icons'
 import { ZhuyinPreview } from '@/ui/Reading'
@@ -52,18 +53,24 @@ export function CardForm({ card, target: initialTarget, onTargetChange, onSaved 
   const decks = useDecks()
   const lessons = useLessons()
   const target = decks && lessons ? liveTarget(chosen, decks, lessons) : chosen
-  // The same characters as another card (learned ones too) or a known word: say so, so the word isn't added twice.
+  // The language of the deck the card goes to: its reading rules, dictionary and duplicates.
+  const lang = useLanguages()?.ofDeck(target.deckId) ?? languageOf(DEFAULT_LANGUAGE)
+  // The same word as another card in this language (learned ones too) or a known word: say so, so it isn't added twice.
   const others = useLiveQuery(async () => {
-    const [cards, known] = await Promise.all([listActiveCards(), knownHanziSet()])
-    return { cards: new Map(cards.filter((c) => c.id !== card?.id).map((c) => [c.hanzi, c])), known }
-  }, [card?.id])
-  const typed = hanzi.trim()
+    const [cards, known] = await Promise.all([listCardsIn(lang.id), knownHanziSet(lang.id)])
+    return {
+      cards: new Map(cards.filter((c) => c.id !== card?.id).map((c) => [lang.termKey(c.hanzi), c])),
+      known: termKeys(known, lang),
+    }
+  }, [card?.id, lang])
+  const typed = lang.termKey(hanzi.trim())
   const twin = typed ? others?.cards.get(typed) : undefined
   const knownWord = !!typed && !twin && !!others?.known.has(typed)
   const [error, setError] = useState<string>()
   const [saving, setSaving] = useState(false)
 
-  const dictionary = hanzi.trim() && !symbolInfo(hanzi.trim()) ? suggestPinyin(hanzi) : ''
+  // Pinyin from the dictionary (Chinese only).
+  const dictionary = lang.extras.pinyin && hanzi.trim() && !symbolInfo(hanzi.trim()) ? suggestPinyin(hanzi) : ''
   // A grammar pattern (雖然…但是…) isn't a dictionary word: no reading check.
   const check = dictionary && pinyin.trim() && !grammar ? checkPinyin(hanzi, pinyin) : 'unknown'
 
@@ -119,7 +126,8 @@ export function CardForm({ card, target: initialTarget, onTargetChange, onSaved 
       >
         <input
           id="hanzi"
-          lang="zh-Hant"
+          lang={lang.id}
+          dir="auto"
           value={hanzi}
           onChange={(e) => setHanzi(e.target.value)}
           onBlur={fillPinyinIfEmpty}
@@ -139,7 +147,7 @@ export function CardForm({ card, target: initialTarget, onTargetChange, onSaved 
         htmlFor="pinyin"
         hint={
           <>
-            <ZhuyinPreview pinyin={pinyin} hanzi={hanzi} />
+            {lang.extras.pinyin && <ZhuyinPreview pinyin={pinyin} hanzi={hanzi} />}
             {(check === 'mismatch' || check === 'tone-differs') && (
               <p className="mt-1.5 text-sm text-amber-700 dark:text-amber-400">
                 Dictionary reading: <span className="font-semibold">{dictionary}</span>{' '}
@@ -156,23 +164,25 @@ export function CardForm({ card, target: initialTarget, onTargetChange, onSaved 
             id="pinyin"
             value={pinyin}
             onChange={(e) => setPinyin(e.target.value)}
-            onBlur={() => setPinyin(normalizePinyin(pinyin))}
+            onBlur={() => setPinyin(lang.normalizeReading(pinyin))}
             autoComplete="off"
             autoCapitalize="none"
             spellCheck={false}
             placeholder="lǎoshī or lao3shi1"
             className={`${inputClass} h-12 text-lg`}
           />
-          <Button
-            variant="secondary"
-            className="shrink-0 px-3"
-            onClick={() => setPinyin(dictionary)}
-            disabled={!dictionary}
-            aria-label="Fill pinyin from the characters"
-            title="Fill pinyin from the characters"
-          >
-            <Icon name="sparkle" className="size-5" />
-          </Button>
+          {lang.extras.pinyin && (
+            <Button
+              variant="secondary"
+              className="shrink-0 px-3"
+              onClick={() => setPinyin(dictionary)}
+              disabled={!dictionary}
+              aria-label="Fill pinyin from the characters"
+              title="Fill pinyin from the characters"
+            >
+              <Icon name="sparkle" className="size-5" />
+            </Button>
+          )}
         </div>
       </Field>
 
@@ -196,11 +206,12 @@ export function CardForm({ card, target: initialTarget, onTargetChange, onSaved 
         <legend className="mb-1.5 text-sm font-semibold">Example sentence</legend>
         <input
           id="example"
-          lang="zh-Hant"
+          lang={lang.id}
+          dir="auto"
           value={example.hanzi}
           onChange={(e) => setExample({ ...example, hanzi: e.target.value })}
           onBlur={() => {
-            if (!example.pinyin.trim() && example.hanzi.trim()) setExample({ ...example, pinyin: suggestPinyin(example.hanzi) })
+            if (lang.extras.pinyin && !example.pinyin.trim() && example.hanzi.trim()) setExample({ ...example, pinyin: suggestPinyin(example.hanzi) })
           }}
           autoComplete="off"
           placeholder="我的老師很好。"
@@ -210,7 +221,7 @@ export function CardForm({ card, target: initialTarget, onTargetChange, onSaved 
         <input
           value={example.pinyin}
           onChange={(e) => setExample({ ...example, pinyin: e.target.value })}
-          onBlur={() => setExample({ ...example, pinyin: normalizePinyin(example.pinyin) })}
+          onBlur={() => setExample({ ...example, pinyin: lang.normalizeReading(example.pinyin) })}
           autoComplete="off"
           autoCapitalize="none"
           spellCheck={false}

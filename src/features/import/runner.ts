@@ -1,4 +1,4 @@
-import { listActiveCards } from '@/data/repositories/cards'
+import { existingTermKeys } from '@/data/repositories/cards'
 import {
   getImport,
   listDrafts,
@@ -9,10 +9,11 @@ import {
   savePageResult,
 } from '@/data/repositories/imports'
 import { knownHanziSet } from '@/data/repositories/knownWords'
+import { languageOf, termKeys, type LearnLang } from '@/domain/languages'
 import { createProvider, serviceLabel } from '@/import/ai/createProvider'
 import { bytesToBase64 } from '@/import/ai/http'
 import { openRouterGenerationStats } from '@/import/ai/openrouterAuth'
-import { READING_TASK, VOCAB_TASK, type JsonTask } from '@/import/ai/prompt'
+import { readingTask, vocabTask, type JsonTask } from '@/import/ai/prompt'
 import type { ProviderConfig, VisionProvider } from '@/import/ai/types'
 import { liveReply, type LiveWord } from '@/import/extract/partial'
 import { FatalExtractionError, runExtraction, type ExtractionEvent, type ExtractionStage } from '@/import/extract/runExtraction'
@@ -50,6 +51,8 @@ export interface RunState {
   liveCount?: number
   /** Who reads the pages, for "Sent to …". */
   service?: string
+  /** The language read from the pages. */
+  lang?: LearnLang
   /** The usual time per page with this service and model, from earlier runs on this device. */
   typicalPageMs?: number
   waitingUntil?: number
@@ -182,17 +185,19 @@ export async function startRun(importId: string, config: ProviderConfig, provide
     await requeueInterrupted(importId)
     const record = await getImport(importId)
     if (!provider) startUsageRun({ importId, fileName: record?.fileName ?? '', provider: config.provider, model: config.model })
-    const [pages, cards, drafts, knownHanzi, isSimplified] = await Promise.all([
+    const lang = languageOf(record?.language)
+    set({ lang: lang.id })
+    const [pages, existing, drafts, known, isSimplified] = await Promise.all([
       listImportPages(importId),
-      listActiveCards(),
+      existingTermKeys(lang.id),
       listDrafts(importId),
-      knownHanziSet(),
-      loadSimplifiedDetector(),
+      knownHanziSet(lang.id),
+      lang.extras.traditional ? loadSimplifiedDetector() : undefined,
     ])
     const pending = pages.filter((p) => p.status === 'pending').map((p) => p.page)
     const rotation = new Map(pages.map((p) => [p.page, p.rotation ?? 0]))
     const labels = new Map(pages.map((p) => [p.page, p.label ?? `Page ${p.page}`]))
-    const task = record?.mode === 'reading' ? READING_TASK : VOCAB_TASK
+    const task = record?.mode === 'reading' ? readingTask(lang.id) : vocabTask(lang.id)
     if (traced) {
       const where = config.provider === 'openai-compatible' ? config.baseUrl.replace(/^https?:\/\//, '') : config.provider
       startTrace({ fileName: record?.fileName ?? '', mode: record?.mode ?? 'vocabulary', service: `${where} · ${config.model}` })
@@ -200,6 +205,7 @@ export async function startRun(importId: string, config: ProviderConfig, provide
     await runExtraction(pending, {
       provider: provider ?? withUsageTracking(createProvider(config), config),
       mode: record?.mode,
+      task,
       render: (page) => source.renderPage(page, rotation.get(page) ?? 0),
       crop: (rendered, box) => cropFromImage(rendered.image, box),
       toBase64: async (blob) => bytesToBase64(new Uint8Array(await blob.arrayBuffer())),
@@ -209,9 +215,10 @@ export async function startRun(importId: string, config: ProviderConfig, provide
         saveResult: (result) => savePageResult(importId, result),
       },
       context: {
-        existingHanzi: new Set(cards.map((c) => c.hanzi)),
-        seenInImport: new Set(drafts.map((d) => d.hanzi)),
-        knownHanzi,
+        language: lang,
+        existingHanzi: existing,
+        seenInImport: termKeys(drafts.map((d) => d.hanzi), lang),
+        knownHanzi: termKeys(known, lang),
         isSimplified,
       },
       signal,

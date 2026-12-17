@@ -3,10 +3,12 @@ import { Link, useLocation, useSearchParams } from 'react-router'
 import { loadDeck } from '@/data/repositories/cards'
 import { listDecks, listLessons } from '@/data/repositories/decks'
 import { recordAnswer, undoAnswer, type AnswerUndoToken } from '@/data/repositories/review'
+import { loadLanguageSource } from '@/data/repositories/languages'
 import { getSettings } from '@/data/repositories/settings'
 import { toLocalDate } from '@/domain/dates'
 import type { DeckEntry } from '@/domain/deck'
 import { newCardPool } from '@/domain/deck'
+import { cardLanguage, languageOf, type LanguageSource } from '@/domain/languages'
 import { lessonRanks } from '@/domain/library'
 import { inScope, parseScope, resolveScope, scopedLink, type StudyScope } from '@/domain/scope'
 import { planSession, type SessionPlan, type SessionRequest } from '@/domain/session/plan'
@@ -55,6 +57,8 @@ function useReturnTo(): { to: string; label: string; state: unknown } {
 interface Loaded {
   entries: DeckEntry[]
   settings: AppSettings
+  /** Each card's language (voice, font, wording), known before the first card speaks. */
+  languages: LanguageSource
   plan: SessionPlan
   request: SessionRequest
   scope: StudyScope
@@ -73,7 +77,7 @@ function ReviewLoader({ query }: { query: string }) {
   useEffect(() => {
     let active = true
     void getSettings().then(async (settings) => {
-      const [entries, decks, lessons] = await Promise.all([loadDeck(settings.reviewMode), listDecks(), listLessons()])
+      const [entries, decks, lessons, languages] = await Promise.all([loadDeck(settings.reviewMode), listDecks(), listLessons(), loadLanguageSource()])
       if (!active) return
       const request = parseRequest(query)
       const scope = resolveScope(parseScope(new URLSearchParams(query)), decks, lessons)
@@ -84,7 +88,7 @@ function ReviewLoader({ query }: { query: string }) {
         scope,
         lessonRanks: lessonRanks(decks, lessons),
       })
-      setLoaded({ entries, settings, plan, request, scope })
+      setLoaded({ entries, settings, languages, plan, request, scope })
     })
     return () => {
       active = false
@@ -125,12 +129,13 @@ function NothingToReview({ entries, request, scope }: Loaded) {
   )
 }
 
-function ReviewSession({ entries, settings, plan }: Loaded) {
+function ReviewSession({ entries, settings, languages, plan }: Loaded) {
   const byId = useMemo(() => new Map(entries.map((e) => [e.card.id, e])), [entries])
   const [state, dispatch] = useReducer(sessionReducer, plan, (p) => startSession(p.cardIds, p.newIds))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const back = useReturnTo()
+  const langOf = (card: { deckId: string }) => languageOf(cardLanguage(card, languages))
 
   const finished = isFinished(state)
   // Send today's answers to the other devices (silently; never a sign-in hop mid-review).
@@ -189,7 +194,7 @@ function ReviewSession({ entries, settings, plan }: Loaded) {
     } else if (e.key === 'u') {
       void undo()
     } else if (e.key === 'r' && !e.repeat && canReplay && entry) {
-      speak(spokenText(entry.card), settings.ttsVoiceURI)
+      speak(spokenText(entry.card), settings.ttsVoiceURI, langOf(entry.card).id)
     }
   })
   useEffect(() => {
@@ -234,8 +239,15 @@ function ReviewSession({ entries, settings, plan }: Loaded) {
                   const card = byId.get(cardId)?.card
                   return (
                     <li key={cardId} className="flex items-baseline gap-3 px-4 py-2">
-                      <Hanzi className="text-xl">{card?.hanzi}</Hanzi>
-                      <Reading pinyin={card?.pinyin ?? ''} hanzi={card?.hanzi} className="min-w-0 flex-1 truncate text-sm text-muted" />
+                      <Hanzi lang={card && langOf(card).id} className="text-xl">
+                        {card?.hanzi}
+                      </Hanzi>
+                      <Reading
+                        pinyin={card?.pinyin ?? ''}
+                        hanzi={card?.hanzi}
+                        lang={card && langOf(card).id}
+                        className="min-w-0 flex-1 truncate text-sm text-muted"
+                      />
                       <span className="text-sm text-rose-600 tabular-nums dark:text-rose-400">{tries} tries</span>
                     </li>
                   )
@@ -303,7 +315,7 @@ function ReviewSession({ entries, settings, plan }: Loaded) {
 
       {justLearned && (
         <p className="mx-auto mt-1 animate-reveal rounded-full bg-emerald-100 px-4 py-1.5 text-sm font-medium text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200" aria-live="polite">
-          🎓 <span lang="zh-Hant">{justLearned.hanzi}</span> learned: it passed the last box
+          🎓 <Hanzi lang={langOf(justLearned).id}>{justLearned.hanzi}</Hanzi> learned: it passed the last box
         </p>
       )}
       {entry && (
@@ -315,6 +327,7 @@ function ReviewSession({ entries, settings, plan }: Loaded) {
           revealed={state.revealed}
           voiceURI={settings.ttsVoiceURI}
           mode={settings.reviewMode}
+          lang={langOf(entry.card)}
         />
       )}
 

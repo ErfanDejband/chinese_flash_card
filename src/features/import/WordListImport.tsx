@@ -1,16 +1,18 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Fragment, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
-import { createCards, listActiveCards } from '@/data/repositories/cards'
+import { createCards, existingTermKeys } from '@/data/repositories/cards'
 import { createDeck, ensureLessons } from '@/data/repositories/decks'
 import type { NewMedia } from '@/data/repositories/media'
 import { knownHanziSet } from '@/data/repositories/knownWords'
 import { GRAMMAR_TAG } from '@/domain/grammar'
+import { DEFAULT_LANGUAGE, languageOf, termKeys } from '@/domain/languages'
 import { MY_CARDS, titleKey } from '@/domain/library'
 import { TargetSelect } from '@/features/decks/TargetSelect'
 import { liveTarget, selectClass, targetFromParams, targetLabel, targetQuery, type Target } from '@/features/decks/target'
 import { useBlobUrl } from '@/hooks/useBrowser'
 import { useDecks, useLessons } from '@/hooks/useDecks'
+import { useLanguages } from '@/hooks/useLanguages'
 import { loadSimplifiedDetector, loadToTraditional } from '@/import/extract/traditional'
 import { assignRole, COLUMN_ROLES, guessRoles, type ColumnRole } from '@/import/table/columns'
 import { decodeText, ENCODING_LABEL, type TextEncodingName } from '@/import/table/decode'
@@ -242,9 +244,12 @@ export function WordListImport() {
   const [adding, setAdding] = useState(false)
   const [added, setAdded] = useState<Added>()
   const [addError, setAddError] = useState<string>()
-  const existing = useLiveQuery(async () => new Set((await listActiveCards()).map((c) => c.hanzi)), [])
-  const known = useLiveQuery(() => knownHanziSet(), [])
   const toDeck = newDeck !== undefined || target.deckId !== MY_CARDS
+  // The language of the deck the words go to (a deck made here is Chinese for now).
+  const languages = useLanguages()
+  const lang = (newDeck === undefined ? languages?.ofDeck(target.deckId) : undefined) ?? languageOf(DEFAULT_LANGUAGE)
+  const existing = useLiveQuery(() => existingTermKeys(lang.id), [lang])
+  const known = useLiveQuery(async () => termKeys(await knownHanziSet(lang.id), lang), [lang])
 
   // The file handed over by the import page or Settings is ours now.
   useEffect(() => clearWordListFile, [])
@@ -286,6 +291,7 @@ export function WordListImport() {
     () =>
       sheet && existing && known
         ? buildDrafts(sheet.table, sheet.roles, options, {
+            language: lang,
             existingHanzi: existing,
             knownHanzi: known,
             isSimplified,
@@ -293,7 +299,7 @@ export function WordListImport() {
             hasPicture: (ref) => !!pictureFor(ref),
           })
         : undefined,
-    [sheet, existing, known, isSimplified, converter.convert, options, pictureFor],
+    [sheet, lang, existing, known, isSimplified, converter.convert, options, pictureFor],
   )
 
   const simplifiedFound = Boolean(result && result.counts.simplified + result.counts.converted > 0)
@@ -466,7 +472,7 @@ export function WordListImport() {
               value={pasted}
               onChange={(e) => setPasted(e.target.value)}
               rows={8}
-              lang="zh-Hant"
+              lang={lang.id}
               aria-label="Pasted rows"
               placeholder={'Lesson\tCharacters\tPinyin\tMeaning\n1\t餐廳\tcāntīng\trestaurant\n1\t菜單\tcàidān\tmenu'}
               className="w-full rounded-xl border border-line bg-paper px-3 py-2 font-mono text-sm outline-none focus:border-accent"
@@ -592,7 +598,7 @@ export function WordListImport() {
             <li key={col} className="flex items-center gap-3">
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-medium">{name || `Column ${col + 1}`}</div>
-                <div className="truncate text-xs text-muted" lang="zh-Hant">
+                <div className="truncate text-xs text-muted" lang={lang.id}>
                   {sampleOf(table, col) || '(empty)'}
                 </div>
               </div>
@@ -636,12 +642,12 @@ export function WordListImport() {
                 return (
                   <Fragment key={row.index}>
                     <tr className={cn('border-t border-line', row.skipped && 'opacity-50')}>
-                      <td className={cn('truncate px-3 pt-2 text-base', !chips && 'pb-2')} lang="zh-Hant">
+                      <td className={cn('truncate px-3 pt-2 text-base', !chips && 'pb-2')} lang={lang.id}>
                         {row.draft.picture && pictureFor(row.draft.picture) && <PictureThumb blob={pictureFor(row.draft.picture)!} id={row.draft.picture} />}
                         {row.draft.hanzi || '—'}
                       </td>
                       <td className={cn('truncate px-3 pt-2', !chips && 'pb-2')}>
-                        <Reading pinyin={row.draft.pinyin} hanzi={row.draft.hanzi} />
+                        <Reading pinyin={row.draft.pinyin} hanzi={row.draft.hanzi} lang={lang.id} />
                       </td>
                       <td className={cn('truncate px-3 pt-2', !chips && 'pb-2')}>{row.draft.meaning}</td>
                     </tr>

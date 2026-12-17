@@ -1,12 +1,12 @@
 import type { NewMedia } from '@/data/repositories/media'
 import type { BBox } from '@/domain/types'
 import { parseModelJson, validateItems, validateReading } from '../ai/parse'
-import { READING_TASK, VOCAB_TASK } from '../ai/prompt'
+import { READING_TASK, VOCAB_TASK, type JsonTask } from '../ai/prompt'
 import { isAbort, withRetry } from '../ai/retry'
 import { ProviderError, type PageResponse, type StreamProgress, type VisionProvider } from '../ai/types'
 import { boxToPageUnits } from '../pdf/boxes'
 import type { DraftFields, ImportMode, NormBox, ReadingSentence } from '../types'
-import { postprocess, type PostprocessContext } from './postprocess'
+import { contextLanguage, postprocess, type PostprocessContext } from './postprocess'
 import { readingDrafts } from './reading'
 
 /** A rendered page: the full image is kept for cropping, the smaller one is sent to the model. */
@@ -92,6 +92,8 @@ export interface ExtractionDeps {
   provider: VisionProvider
   /** Vocabulary pages by default. */
   mode?: ImportMode
+  /** The request for each page; by default the Chinese task for `mode`. */
+  task?: JsonTask
   render(page: number): Promise<RenderedPage>
   crop(rendered: RenderedPage, box: NormBox): Promise<NewMedia | null>
   toBase64(blob: Blob): Promise<string>
@@ -119,7 +121,8 @@ export class FatalExtractionError extends Error {}
  */
 export async function runExtraction(pages: number[], deps: ExtractionDeps): Promise<{ done: number; failed: number }> {
   const reading = deps.mode === 'reading'
-  const task = reading ? READING_TASK : VOCAB_TASK
+  const task = deps.task ?? (reading ? READING_TASK : VOCAB_TASK)
+  const wordsJoined = contextLanguage(deps.context).wordsJoined
   const maxAttempts = deps.maxAttempts ?? 4
   let done = 0
   let failed = 0
@@ -194,7 +197,7 @@ export async function runExtraction(pages: number[], deps: ExtractionDeps): Prom
       const base = { rendered, promptVersion: task.version }
       let drafts: PageDraft[]
       if (reading) {
-        const result = await extractWithRetry(page, rendered, imageBase64, validateReading)
+        const result = await extractWithRetry(page, rendered, imageBase64, (json) => validateReading(json, wordsJoined))
         const { drafts: words, sentences } = readingDrafts(result.value.sentences, deps.context)
         drafts = words
         deps.onEvent?.({ type: 'page-stage', page, stage: 'saving', attempt: result.attempt })

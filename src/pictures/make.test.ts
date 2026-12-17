@@ -56,6 +56,19 @@ describe('planPictures', () => {
     expect(usage).toEqual(['assistant-model', 'assistant-model'])
   })
 
+  it('asks once per language and keeps the words’ order', async () => {
+    const a = assistant([planReply(3)])
+    const mixed = [
+      { ...words[0]!, lang: 'zh-Hant' as const },
+      words[1]!,
+      { ...words[2]!, lang: 'zh-Hant' as const },
+    ]
+    const { plans } = await planPictures(mixed, a.provider, noWait)
+    expect(a.requests).toHaveLength(1)
+    expect(a.requests[0]!.textHint).toBe('1. 字0 (zì): word 0\n2. 字1 (zì): word 1\n3. 字2 (zì): word 2')
+    expect(plans.map((p) => p.scene)).toEqual(['scene 1', 'scene 2', 'scene 3'])
+  })
+
   it('falls back to drawing the meaning without an assistant or when a batch fails', async () => {
     expect((await planPictures(words.slice(0, 2), undefined)).plans).toEqual([
       { picturable: true, scene: 'word 0', emoji: '', searchQuery: 'word 0' },

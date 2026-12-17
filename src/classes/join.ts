@@ -15,7 +15,8 @@ export interface ClassPicture {
 
 /** This device's side of joining and updating classes (data/repositories/classStore.ts). */
 export interface ClassStore {
-  local(deckId: Id, cardIds: readonly Id[]): Promise<LocalClass>
+  /** The class as this device has it; known and learned words are those of `language` (the class's). */
+  local(deckId: Id, cardIds: readonly Id[], language?: string): Promise<LocalClass>
   /** Writes the plan, review states for added cards, and pictures this device lacks, in one go. */
   write(plan: ClassPlan, pictures: readonly ClassPicture[]): Promise<void>
   storedPictures(ids: readonly Id[]): Promise<Set<Id>>
@@ -87,6 +88,7 @@ export async function takeLessons(
   const local = await store.local(
     opened.manifest.id,
     fetched.flatMap((f) => f.cards.map((c) => c.id)),
+    opened.manifest.language,
   )
   const before = local.deck?.deletedAt === undefined ? Object.keys(local.deck?.remote?.lessons ?? {}) : []
   const plan = planClass({
@@ -156,7 +158,12 @@ export async function checkClass(read: PublicRead, store: ClassStore, deck: Deck
   const taken = Object.keys(remote.lessons)
   const changedLessons = body.lessons.filter((l) => taken.includes(l.id) && remote.lessons[l.id] !== l.hash).map((l) => l.id)
   const gone = taken.some((id) => !body.lessons.some((l) => l.id === id))
-  const details = deck.title !== opened.manifest.title || (deck.teacher ?? '') !== (opened.manifest.teacher ?? '') || !!remote.stopped
+  const details =
+    deck.title !== opened.manifest.title ||
+    (deck.teacher ?? '') !== (opened.manifest.teacher ?? '') ||
+    // As stored, not as this build reads it: a language it doesn't know yet still reaches the deck.
+    (deck.language ?? '') !== (opened.manifest.language ?? '') ||
+    !!remote.stopped
   const newLessons = body.lessons.filter((l) => !taken.includes(l.id) && !remote.seen.includes(l.id))
   let changed = 0
   // New lessons stay unseen until the student adds them or says not now (markSeen).

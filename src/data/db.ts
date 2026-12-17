@@ -37,6 +37,8 @@ export interface ImportRecord {
   demo?: boolean
   /** Where the cards go (a deck and maybe a lesson); missing = My cards. */
   target?: { deckId: Id; lessonId?: Id }
+  /** The language read from the pages (`LearnLang`), from the target deck when the import began; missing = Chinese. */
+  language?: string
   createdAt: Timestamp
   updatedAt: Timestamp
 }

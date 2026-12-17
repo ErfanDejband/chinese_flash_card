@@ -1,8 +1,8 @@
 import type { CardDraft } from '@/data/repositories/cards'
-import { containsHan } from '@/domain/cjk'
 import { GRAMMAR_TAG } from '@/domain/grammar'
+import { DEFAULT_LANGUAGE, languageOf, type LanguageProfile } from '@/domain/languages'
 import { checkPinyin, suggestPinyin } from '@/domain/pinyin/suggest'
-import { looksLikePinyin, normalizePinyin } from '@/domain/pinyin/tones'
+import { looksLikePinyin } from '@/domain/pinyin/tones'
 import type { ColumnRole } from './columns'
 import { cleanHanzi, splitHanziPinyin, traditionalOf, type ParsedTable } from './formats'
 
@@ -23,8 +23,11 @@ export const DEFAULT_WORD_LIST_OPTIONS: WordListOptions = {
 }
 
 export interface WordListContext {
-  /** Characters of the cards already in the deck. */
+  /** The language of the list (the deck it goes to); Chinese by default. */
+  language?: LanguageProfile
+  /** Duplicate keys (`termKey`) of the cards already in the deck's language. */
   existingHanzi: ReadonlySet<string>
+  /** Duplicate keys of the known words. */
   knownHanzi: ReadonlySet<string>
   /** True when the text has Simplified-only characters. */
   isSimplified?: (text: string) => boolean
@@ -126,6 +129,8 @@ export function lessonTitles(drafts: readonly ListDraft[]): string[] {
  * in from the dictionary when asked; pinyin that doesn't match the characters is flagged.
  */
 export function buildDrafts(table: ParsedTable, roles: readonly ColumnRole[], options: WordListOptions, ctx: WordListContext): WordListResult {
+  const lang = ctx.language ?? languageOf(DEFAULT_LANGUAGE)
+  const { pinyin: hasPinyin, traditional } = lang.extras
   const counts = Object.fromEntries(
     (['no-han', 'duplicate-existing', 'duplicate-file', 'known', 'simplified', 'converted', 'pinyin-filled', 'no-pinyin', 'pinyin-mismatch', 'tone-differs', 'picture-missing'] as const).map((k) => [k, 0]),
   ) as Record<RowIssue, number>
@@ -146,7 +151,7 @@ export function buildDrafts(table: ParsedTable, roles: readonly ColumnRole[], op
     const notes = [pick(row, roles, 'notes')]
 
     // Characters and pinyin in one cell (Quizlet terms, Anki fronts).
-    const split = splitHanziPinyin(hanzi)
+    const split = hasPinyin ? splitHanziPinyin(hanzi) : undefined
     if (split) {
       hanzi = split.hanzi
       pinyin ||= split.pinyin
@@ -157,18 +162,18 @@ export function buildDrafts(table: ParsedTable, roles: readonly ColumnRole[], op
       pinyin = first!
       if (meaning) notes.push(rest.join('\n'))
       else meaning = rest.join('\n')
-    } else if (!pinyin && lines(meaning).length > 1 && looksLikePinyin(lines(meaning)[0]!)) {
+    } else if (hasPinyin && !pinyin && lines(meaning).length > 1 && looksLikePinyin(lines(meaning)[0]!)) {
       const [first, ...rest] = lines(meaning)
       pinyin = first!
       meaning = rest.join('\n')
     }
     meaning = lines(meaning).join('; ')
-    hanzi = cleanHanzi(traditionalOf(cleanHanzi(hanzi), ctx.isSimplified))
-    pinyin = normalizePinyin(pinyin)
+    hanzi = cleanHanzi(traditional ? traditionalOf(cleanHanzi(hanzi), ctx.isSimplified) : hanzi)
+    pinyin = lang.normalizeReading(pinyin)
 
     let exampleHanzi = lines(pick(row, roles, 'example', ' ')).join(' ')
-    const toTraditional = options.convertSimplified ? ctx.toTraditional : undefined
-    if (containsHan(hanzi) && ctx.isSimplified?.(hanzi)) {
+    const toTraditional = traditional && options.convertSimplified ? ctx.toTraditional : undefined
+    if (traditional && lang.hasScript(hanzi) && ctx.isSimplified?.(hanzi)) {
       if (toTraditional) {
         // The detector also flags characters Taiwan writes the same way (床): only a real change counts.
         const converted = toTraditional(hanzi)
@@ -181,16 +186,18 @@ export function buildDrafts(table: ParsedTable, roles: readonly ColumnRole[], op
     if (toTraditional && exampleHanzi && ctx.isSimplified?.(exampleHanzi)) exampleHanzi = toTraditional(exampleHanzi)
 
     let skipped = false
-    if (!containsHan(hanzi)) {
+    if (!lang.hasScript(hanzi)) {
       issues.push('no-han')
       skipped = true
     } else {
-      if (!pinyin) {
+      // Only pinyin can be filled in from a dictionary; other readings are optional.
+      if (!pinyin && hasPinyin) {
         if (options.fillPinyin) pinyin = suggest(hanzi)
         issues.push(pinyin ? 'pinyin-filled' : 'no-pinyin')
       }
-      const key = `${hanzi}\t${compactPinyin(pinyin)}`
-      if (ctx.existingHanzi.has(hanzi)) {
+      const term = lang.termKey(hanzi)
+      const key = `${term}\t${compactPinyin(pinyin)}`
+      if (ctx.existingHanzi.has(term)) {
         issues.push('duplicate-existing')
         skipped ||= options.skipExisting
       } else if (seen.has(key)) {
@@ -198,12 +205,12 @@ export function buildDrafts(table: ParsedTable, roles: readonly ColumnRole[], op
         skipped = true
       }
       seen.add(key)
-      if (ctx.knownHanzi.has(hanzi) && !grammar) {
+      if (ctx.knownHanzi.has(term) && !grammar) {
         issues.push('known')
         skipped ||= options.skipKnown
       }
       // A grammar pattern (雖然…但是…) isn't a dictionary word: no reading check.
-      if (!skipped && !grammar && !issues.includes('pinyin-filled') && pinyin) {
+      if (hasPinyin && !skipped && !grammar && !issues.includes('pinyin-filled') && pinyin) {
         const result = check(`${hanzi}\t${pinyin}`)
         if (result === 'mismatch') issues.push('pinyin-mismatch')
         else if (result === 'tone-differs') issues.push('tone-differs')
@@ -225,7 +232,7 @@ export function buildDrafts(table: ParsedTable, roles: readonly ColumnRole[], op
     if (exampleHanzi) {
       draft.example = {
         hanzi: exampleHanzi,
-        pinyin: normalizePinyin(pick(row, roles, 'examplePinyin', ' ')),
+        pinyin: lang.normalizeReading(pick(row, roles, 'examplePinyin', ' ')),
         meaning: lines(pick(row, roles, 'exampleMeaning')).join(' '),
       }
     }

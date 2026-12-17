@@ -1,3 +1,5 @@
+import type { LearnLang } from '@/domain/languages'
+
 /**
  * Instructions for extracting study items from one page image. Bump PROMPT_VERSION whenever the
  * wording or schema changes, so stored page results can be traced to the prompt that produced them.
@@ -280,3 +282,12 @@ export const READING_TASK: JsonTask = {
   geminiSchema: READING_GEMINI_SCHEMA,
   jsonSchema: READING_JSON_SCHEMA,
 }
+
+const VOCAB_TASKS: Record<LearnLang, JsonTask> = { 'zh-Hant': VOCAB_TASK }
+const READING_TASKS: Record<LearnLang, JsonTask> = { 'zh-Hant': READING_TASK }
+
+/** The request for course pages in `lang` (Chinese: {@link VOCAB_TASK}). */
+export const vocabTask = (lang: LearnLang): JsonTask => VOCAB_TASKS[lang]
+
+/** The request for story pages in `lang` (Chinese: {@link READING_TASK}). */
+export const readingTask = (lang: LearnLang): JsonTask => READING_TASKS[lang]

@@ -1,5 +1,6 @@
 import { useRef, useSyncExternalStore } from 'react'
 import { Link, useNavigate } from 'react-router'
+import { languageOf } from '@/domain/languages'
 import { useAiSettings, useSnapPrefs } from '@/hooks/useBrowser'
 import { configProblems, serviceLabel } from '@/import/ai/createProvider'
 import { activeProviderConfig } from '@/lib/aiConfig'
@@ -168,7 +169,15 @@ export function SnapPage() {
               <option value="advanced">Advanced · the most precise word</option>
             </select>
           </label>
-          <WordChoices photo={photo} chosen={s.chosen} names={s.names} picks={s.picks} onToggle={togglePick} taken={(w) => takenReason(w, s.context)} />
+          <WordChoices
+            photo={photo}
+            chosen={s.chosen}
+            names={s.names}
+            picks={s.picks}
+            onToggle={togglePick}
+            taken={(w) => takenReason(w, s.context)}
+            lang={languageOf(s.lang)}
+          />
           {s.aiError && <p className="mt-3 text-sm text-red-600 dark:text-red-400">{s.aiError}</p>}
           <div className={footerClass}>
             <div className="flex gap-2">

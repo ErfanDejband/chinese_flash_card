@@ -83,6 +83,8 @@ export interface Deck {
   share?: DeckShare
   /** Student side: this deck is a class joined from a teacher; its cards follow the teacher's. */
   remote?: DeckRemote
+  /** The language it teaches (`LearnLang`); missing = Chinese, as every deck made before languages. */
+  language?: string
   createdAt: Timestamp
   updatedAt: Timestamp
   deletedAt?: Timestamp
@@ -145,7 +147,7 @@ export interface Lesson {
  * Removing one is a soft delete so sync can carry it to other devices.
  */
 export interface KnownWord {
-  /** The characters. */
+  /** The word; `lang|word` for a language other than Chinese (see `knownWordId`). */
   id: string
   addedAt: Timestamp
   updatedAt: Timestamp
@@ -205,5 +207,7 @@ export interface AppSettings {
   reviewMode: ReviewMode
   /** Preferred speech-synthesis voice (voiceURI), if the user picked one. */
   ttsVoiceURI?: string
+  /** The language of My cards (`LearnLang`); missing = Chinese. Decks have their own. */
+  learning?: string
   updatedAt: Timestamp
 }

@@ -1,22 +1,26 @@
-import { containsHan } from '@/domain/cjk'
-import { normalizePinyin } from '@/domain/pinyin/tones'
+import { DEFAULT_LANGUAGE, languageOf, type LanguageProfile } from '@/domain/languages'
 import type { DraftFields, DraftFlag, ReadingItem, ReadingSentence, SentencePart, WordRole } from '../types'
-import { contentFlags, startsSelected, type PostprocessContext } from './postprocess'
+import { contentFlags, contextLanguage, startsSelected, type PostprocessContext } from './postprocess'
 
 const ROLE_FLAG: Partial<Record<WordRole, DraftFlag>> = { name: 'name', function: 'function-word', number: 'number' }
 
 /**
  * Split a printed sentence into the model's words and the text between them (punctuation).
- * `mismatch` when the words skip or invent characters, so the reader can say the split needs a look.
+ * `mismatch` when the words skip or invent characters (letters of the language), so the reader can
+ * say the split needs a look.
  */
-export function alignSentence(text: string, words: string[]): { parts: SentencePart[]; mismatch: boolean } {
+export function alignSentence(
+  text: string,
+  words: string[],
+  lang: LanguageProfile = languageOf(DEFAULT_LANGUAGE),
+): { parts: SentencePart[]; mismatch: boolean } {
   const parts: SentencePart[] = []
   let pos = 0
   let mismatch = false
   const gap = (s: string) => {
     if (!s) return
     parts.push({ text: s, word: false })
-    if (containsHan(s)) mismatch = true
+    if (lang.hasScript(s)) mismatch = true
   }
   for (const w of words) {
     const at = text.indexOf(w, pos)
@@ -44,21 +48,23 @@ export interface ReadingResult {
  * except that `ctx.seenInImport` is updated.
  */
 export function readingDrafts(items: ReadingItem[], ctx: PostprocessContext): ReadingResult {
+  const lang = contextLanguage(ctx)
   const drafts: DraftFields[] = []
   const sentences: ReadingSentence[] = []
   for (const s of items) {
-    const { parts, mismatch } = alignSentence(s.text, s.words.map((w) => w.hanzi))
-    sentences.push({ text: s.text, pinyin: normalizePinyin(s.pinyin), meaning: s.meaning, parts, ...(mismatch ? { mismatch } : {}) })
+    const { parts, mismatch } = alignSentence(s.text, s.words.map((w) => w.hanzi), lang)
+    sentences.push({ text: s.text, pinyin: lang.normalizeReading(s.pinyin), meaning: s.meaning, parts, ...(mismatch ? { mismatch } : {}) })
 
     for (const w of s.words) {
       const hanzi = w.hanzi
-      if (!containsHan(hanzi) || ctx.existingHanzi.has(hanzi) || ctx.seenInImport.has(hanzi)) continue
-      ctx.seenInImport.add(hanzi)
-      const pinyin = normalizePinyin(w.pinyin)
+      const key = lang.termKey(hanzi)
+      if (!lang.hasScript(hanzi) || ctx.existingHanzi.has(key) || ctx.seenInImport.has(key)) continue
+      ctx.seenInImport.add(key)
+      const pinyin = lang.normalizeReading(w.pinyin)
       const flags = contentFlags(hanzi, pinyin, w.confidence, ctx)
       const roleFlag = ROLE_FLAG[w.role]
       if (roleFlag) flags.push(roleFlag)
-      if (ctx.knownHanzi?.has(hanzi)) flags.push('known')
+      if (ctx.knownHanzi?.has(key)) flags.push('known')
       drafts.push({
         kind: 'word',
         hanzi,
@@ -73,7 +79,7 @@ export function readingDrafts(items: ReadingItem[], ctx: PostprocessContext): Re
         confidence: w.confidence,
         flags,
         selected: startsSelected(flags),
-        example: { hanzi: s.text, pinyin: normalizePinyin(s.pinyin), meaning: s.meaning },
+        example: { hanzi: s.text, pinyin: lang.normalizeReading(s.pinyin), meaning: s.meaning },
       })
     }
   }

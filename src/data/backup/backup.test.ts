@@ -67,7 +67,7 @@ describe('backup', () => {
     const zip = await exportBackup()
     await wipe()
     await restoreBackup(zip, 'replace')
-    expect((await listKnownWords()).map((w) => w.id).sort()).toEqual(['我', '是'])
+    expect((await listKnownWords()).map((w) => w.word).sort()).toEqual(['我', '是'])
 
     const { 'knownWords.json': _known, ...older } = unzipSync(zip)
     await restoreBackup(zipSync(older), 'replace')

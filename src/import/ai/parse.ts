@@ -71,8 +71,11 @@ const confidenceOf = (v: unknown) => Math.min(1, Math.max(0, typeof v === 'numbe
 const ZHUYIN = /[㄀-ㄯㆠ-ㆿˊˇˋ˙]/g
 export const stripZhuyin = (s: string) => s.replace(ZHUYIN, '')
 
-/** Coerce a reading-page reply into sentences; empty sentences and words are dropped. */
-export function validateReading(json: unknown): { sentences: ReadingItem[] } {
+/**
+ * Coerce a reading-page reply into sentences; empty sentences and words are dropped. Spaces inside a
+ * word are dropped for languages written without spaces (Chinese), else kept as single spaces.
+ */
+export function validateReading(json: unknown, wordsJoined = true): { sentences: ReadingItem[] } {
   const raw = json && typeof json === 'object' ? (json as { sentences?: unknown }).sentences : undefined
   if (!Array.isArray(raw)) throw new ModelOutputError('The model reply has no "sentences" list.')
   const sentences: ReadingItem[] = []
@@ -82,7 +85,7 @@ export function validateReading(json: unknown): { sentences: ReadingItem[] } {
     const words: ReadingWord[] = []
     for (const w of Array.isArray(o.words) ? o.words : []) {
       const ow = (w && typeof w === 'object' ? w : {}) as Record<string, unknown>
-      const hanzi = stripZhuyin(str(ow.hanzi)).replace(/\s+/g, '')
+      const hanzi = stripZhuyin(str(ow.hanzi)).replace(/\s+/g, wordsJoined ? '' : ' ').trim()
       if (!hanzi) continue
       words.push({
         hanzi,
@@ -93,7 +96,7 @@ export function validateReading(json: unknown): { sentences: ReadingItem[] } {
       })
     }
     if (!text && !words.length) continue
-    sentences.push({ text: text || words.map((w) => w.hanzi).join(''), pinyin: str(o.pinyin), meaning: str(o.meaning), words })
+    sentences.push({ text: text || words.map((w) => w.hanzi).join(wordsJoined ? '' : ' '), pinyin: str(o.pinyin), meaning: str(o.meaning), words })
   }
   return { sentences }
 }

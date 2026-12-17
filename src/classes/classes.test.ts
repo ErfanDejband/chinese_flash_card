@@ -268,6 +268,35 @@ describe('joining a class', () => {
     expect(await studentDb.media.count()).toBe(0)
   })
 
+  it('carries the deck’s language; a Chinese class is shared as before', async () => {
+    const d = fakeDrive()
+    const t = await teacherClass()
+    const share = await publish(d.drive, t.deckId)
+    const opened = await openClass(d.read, share.manifestId)
+    expect(opened.manifest).not.toHaveProperty('language')
+    await takeLessons(d.read, student, opened, [t.l1.id])
+    expect(await studentDb.decks.get(t.deckId)).not.toHaveProperty('language')
+
+    // A language this build doesn't know yet (from a newer teacher's app) still reaches the student's deck.
+    await teacherDb.decks.update(t.deckId, { language: 'xx-Newer', updatedAt: 4000 })
+    const again = await publish(d.drive, t.deckId, { now: 5000 })
+    expect(again.manifestId).toBe(share.manifestId)
+    expect((await openClass(d.read, share.manifestId)).manifest.language).toBe('xx-Newer')
+    await checkClass(d.read, student, (await studentDb.decks.get(t.deckId))!, 6000)
+    expect((await studentDb.decks.get(t.deckId))!.language).toBe('xx-Newer')
+  })
+
+  it('leaves out only words known in the class’s language', async () => {
+    const d = fakeDrive()
+    const t = await teacherClass()
+    const share = await publish(d.drive, t.deckId)
+    // An id with a language prefix belongs to another language (here one this build doesn't know).
+    await studentDb.knownWords.put({ id: 'xx-Newer|你好', addedAt: 1, updatedAt: 1 })
+    const plan = await takeLessons(d.read, student, await openClass(d.read, share.manifestId), [t.l1.id])
+    expect(plan.skippedKnown ?? 0).toBe(0)
+    expect((await studentDb.cards.get(t.cards[0]!.id))!.deletedAt).toBeUndefined()
+  })
+
   it('keeps a class card the student learned learned, through the teacher’s updates', async () => {
     const d = fakeDrive()
     const t = await teacherClass()

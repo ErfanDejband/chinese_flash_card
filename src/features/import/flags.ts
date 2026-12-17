@@ -1,4 +1,4 @@
-import { containsHan } from '@/domain/cjk'
+import { DEFAULT_LANGUAGE, languageOf, type LanguageProfile } from '@/domain/languages'
 import { checkPinyin } from '@/domain/pinyin/suggest'
 import type { DraftFlag } from '@/import/types'
 
@@ -29,10 +29,11 @@ export const TONE_CLASS: Record<Tone, string> = {
 
 const LIVE: ReadonlySet<DraftFlag> = new Set(['pinyin-mismatch', 'tone-differs', 'no-han'])
 
-/** Flags as stored at extraction, with the character/pinyin checks recomputed for the current values. */
-export function liveFlags(stored: DraftFlag[], hanzi: string, pinyin: string): DraftFlag[] {
+/** Flags as stored at extraction, with the script and reading checks recomputed for the current values. */
+export function liveFlags(stored: DraftFlag[], hanzi: string, pinyin: string, lang: LanguageProfile = languageOf(DEFAULT_LANGUAGE)): DraftFlag[] {
   const flags = stored.filter((f) => !LIVE.has(f))
-  if (!containsHan(hanzi)) return [...flags, 'no-han']
+  if (!lang.hasScript(hanzi)) return [...flags, 'no-han']
+  if (!lang.extras.pinyin) return flags
   const check = checkPinyin(hanzi, pinyin)
   if (check === 'mismatch') flags.push('pinyin-mismatch')
   if (check === 'tone-differs') flags.push('tone-differs')

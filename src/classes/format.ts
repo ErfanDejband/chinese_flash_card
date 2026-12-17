@@ -1,4 +1,5 @@
 import { gunzipSync, gzipSync, strFromU8, strToU8 } from 'fflate'
+import { DEFAULT_LANGUAGE } from '@/domain/languages'
 import { byOrder, isActive } from '@/domain/library'
 import { canonicalJson, contentHash } from '@/domain/sync/merge'
 import type { Card, Deck, Example, Id, Lesson, Timestamp } from '@/domain/types'
@@ -70,6 +71,8 @@ export interface ClassManifest {
   id: Id
   title: string
   teacher?: string
+  /** The language the class teaches (`LearnLang`); missing = Chinese. Outside the lock, so the join screen can show it. */
+  language?: string
   updatedAt: Timestamp
   /** A locked class: how to make the key from the password. */
   lock?: { salt: string; iterations: number }
@@ -132,11 +135,30 @@ export function packLessons(deck: Deck, lessons: readonly Lesson[], cards: reado
 
 /** The class details students see; their hash tells whether the manifest must be published again. */
 export function classDetails(deck: Deck, lessons: readonly PackedLesson[]) {
-  return { title: deck.title, teacher: deck.teacher, description: deck.description, lessons: lessons.map((l) => [l.id, l.title, l.order, l.hash]) }
+  return {
+    title: deck.title,
+    teacher: deck.teacher,
+    description: deck.description,
+    // Only when not Chinese, so classes shared before languages keep their hash.
+    ...(classLanguage(deck) && { language: classLanguage(deck) }),
+    lessons: lessons.map((l) => [l.id, l.title, l.order, l.hash]),
+  }
 }
 
+/** The deck's language as a class carries it: nothing for Chinese (the default, as in classes made before languages). */
+const classLanguage = (deck: Deck) => (deck.language && deck.language !== DEFAULT_LANGUAGE ? deck.language : undefined)
+
 export async function buildManifest(deck: Deck, body: ClassBody, lock: { salt: string; iterations: number; key: string } | undefined, now: Timestamp): Promise<ClassManifest> {
-  const head = { format: CLASS_FORMAT, version: CLASS_VERSION, id: deck.id, title: deck.title, ...(deck.teacher ? { teacher: deck.teacher } : {}), updatedAt: now } as const
+  const language = classLanguage(deck)
+  const head = {
+    format: CLASS_FORMAT,
+    version: CLASS_VERSION,
+    id: deck.id,
+    title: deck.title,
+    ...(deck.teacher ? { teacher: deck.teacher } : {}),
+    ...(language ? { language } : {}),
+    updatedAt: now,
+  } as const
   if (!lock) return { ...head, body }
   return { ...head, lock: { salt: lock.salt, iterations: lock.iterations }, sealed: toBase64(await seal(encodeJson(body), lock.key)) }
 }

@@ -1,4 +1,5 @@
 import { newId } from '@/domain/ids'
+import { DEFAULT_LANGUAGE } from '@/domain/languages'
 import { MY_CARDS } from '@/domain/library'
 import { SAMPLE_TAG } from '@/domain/sampleDeck'
 import type { Id } from '@/domain/types'
@@ -7,6 +8,7 @@ import type { PageResult } from '@/import/extract/runExtraction'
 import type { ImportMode } from '@/import/types'
 import { db, type ImportDraftRecord, type ImportPageRecord, type ImportRecord } from '../db'
 import { createCards, type NewCard } from './cards'
+import { languageOfDeck } from './languages'
 
 const pageId = (importId: Id, page: number) => `${importId}:${page}`
 
@@ -35,6 +37,7 @@ export interface NewImport {
 
 /** Create an import with its selected pages queued as pending. */
 export async function createImport(input: NewImport, now = Date.now()): Promise<ImportRecord> {
+  const language = await languageOfDeck(input.target?.deckId)
   const record: ImportRecord = {
     id: newId(),
     fileName: input.fileName,
@@ -49,6 +52,8 @@ export async function createImport(input: NewImport, now = Date.now()): Promise<
     model: input.model,
     ...(input.demo && { demo: true }),
     ...(input.target && input.target.deckId !== MY_CARDS && { target: input.target }),
+    // Chinese, the default, isn't written: such imports read the same in older builds.
+    ...(language !== DEFAULT_LANGUAGE && { language }),
     createdAt: now,
     updatedAt: now,
   }
@@ -201,7 +206,8 @@ async function deleteWorkTables(importId: Id) {
  * in document order) and remove the import's work tables.
  */
 export async function commitImport(importId: Id, now = Date.now()): Promise<{ created: number; cardIds: Id[] }> {
-  return db.transaction('rw', [db.cards, db.reviewStates, db.media, db.imports, db.importPages, db.importDrafts, db.decks, db.lessons], async () => {
+  // Settings: createCards reads the language of My cards.
+  return db.transaction('rw', [db.cards, db.reviewStates, db.media, db.imports, db.importPages, db.importDrafts, db.decks, db.lessons, db.settings], async () => {
     const record = await db.imports.get(importId)
     if (!record || record.status !== 'draft') throw new Error('This import is no longer open.')
     const target = await liveTarget(record.target)

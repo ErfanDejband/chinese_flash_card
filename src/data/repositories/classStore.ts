@@ -1,5 +1,6 @@
 import type { ClassStore } from '@/classes/join'
 import type { PublishSource } from '@/classes/publish'
+import { deckLanguage, languageOf, learnLang, parseKnownWordId, termKeys } from '@/domain/languages'
 import { newReviewState } from '@/domain/leitner/scheduler'
 import { isActive, nextOrder } from '@/domain/library'
 import type { Card, DeckShare, Id } from '@/domain/types'
@@ -9,18 +10,25 @@ import { DEFAULT_MODE } from './cards'
 /** Joining and updating classes on this device (see classes/join.ts). */
 export function createClassStore(database: AppDB = defaultDb): ClassStore {
   return {
-    async local(deckId, cardIds) {
-      const [deck, lessons, inDeck, byId, known, learned] = await Promise.all([
+    async local(deckId, cardIds, language) {
+      const [deck, lessons, inDeck, byId, known, learned, decks, settings] = await Promise.all([
         database.decks.get(deckId),
         database.lessons.where('deckId').equals(deckId).toArray(),
         database.cards.filter((c) => c.deckId === deckId).toArray(),
         database.cards.bulkGet([...cardIds]),
         database.knownWords.filter((w) => w.deletedAt === undefined).toArray(),
         database.cards.filter((c) => c.deletedAt === undefined && c.learnedAt !== undefined && c.deckId !== deckId).toArray(),
+        database.decks.toArray(),
+        database.settings.get('app'),
       ])
       const cards = new Map<Id, Card>(inDeck.map((c) => [c.id, c]))
       for (const c of byId) if (c) cards.set(c.id, c)
-      return { deck, lessons, cards: [...cards.values()], knownHanzi: new Set([...known.map((w) => w.id), ...learned.map((c) => c.hanzi)]) }
+      // Only words known or learned in the class's language are left out of it.
+      const lang = learnLang(language)
+      const source = { learning: settings?.learning, decks: new Map(decks.map((d) => [d.id, d])) }
+      const knownWords = known.map((w) => parseKnownWordId(w.id)).filter((w) => w.lang === lang).map((w) => w.word)
+      const learnedWords = learned.filter((c) => deckLanguage(c.deckId, source) === lang).map((c) => c.hanzi)
+      return { deck, lessons, cards: [...cards.values()], knownHanzi: termKeys([...knownWords, ...learnedWords], languageOf(lang)) }
     },
 
     async write(plan, pictures) {

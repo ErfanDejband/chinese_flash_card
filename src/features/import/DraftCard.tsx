@@ -2,8 +2,8 @@ import { useState } from 'react'
 import { updateDraft, type DraftPatch } from '@/data/repositories/imports'
 import { addKnownWords, removeKnownWord } from '@/data/repositories/knownWords'
 import type { ImportDraftRecord } from '@/data/db'
+import { DEFAULT_LANGUAGE, languageOf, type LanguageProfile } from '@/domain/languages'
 import { suggestPinyin } from '@/domain/pinyin/suggest'
-import { normalizePinyin } from '@/domain/pinyin/tones'
 import { loadSimplifiedDetector, loadToTraditional } from '@/import/extract/traditional'
 import type { DraftFlag } from '@/import/types'
 import { useBlobUrl } from '@/hooks/useBrowser'
@@ -15,8 +15,16 @@ import { FLAG_INFO, liveFlags, TONE_CLASS } from './flags'
 
 const field = 'w-full rounded-lg border border-line bg-paper px-2.5 outline-none focus:border-accent'
 
-/** `reading`: a word from a story page; it has its sentence instead of a picture. */
-export function DraftCard({ draft, reading = false, onEditImage }: { draft: ImportDraftRecord; reading?: boolean; onEditImage(): void }) {
+interface Props {
+  draft: ImportDraftRecord
+  /** A word from a story page: it has its sentence instead of a picture. */
+  reading?: boolean
+  /** The language read from the pages; Chinese by default. */
+  lang?: LanguageProfile
+  onEditImage(): void
+}
+
+export function DraftCard({ draft, reading = false, lang = languageOf(DEFAULT_LANGUAGE), onEditImage }: Props) {
   // Local copies so typing doesn't round-trip through IndexedDB; saved on blur.
   const [hanzi, setHanzi] = useState(draft.hanzi)
   const [pinyin, setPinyin] = useState(draft.pinyin)
@@ -26,26 +34,25 @@ export function DraftCard({ draft, reading = false, onEditImage }: { draft: Impo
   const cropUrl = useBlobUrl(draft.crop?.blob, draft.crop ? `${draft.id}:${draft.imageBox?.join(',')}` : undefined)
 
   const save = (patch: DraftPatch) => void updateDraft(draft.id, patch)
-  const flags = liveFlags(draft.flags, hanzi, pinyin)
+  const flags = liveFlags(draft.flags, hanzi, pinyin, lang)
   const canSelect = hanzi.trim().length > 0
 
   /** Save characters and refresh the stored Simplified flag (the pinyin checks are recomputed live). */
   async function saveHanzi(value: string) {
     const next = value.trim()
-    const isSimplified = await loadSimplifiedDetector()
     const flags: DraftFlag[] = draft.flags.filter((f) => f !== 'maybe-simplified')
-    if (next && isSimplified(next)) flags.push('maybe-simplified')
+    if (next && lang.extras.traditional && (await loadSimplifiedDetector())(next)) flags.push('maybe-simplified')
     save({ hanzi: next, flags, selected: draft.selected && next.length > 0 })
   }
 
   /** Remember the word as known (later imports switch it off too) and leave it out of this one. */
   async function markKnown() {
-    await addKnownWords([hanzi])
+    await addKnownWords([hanzi], undefined, lang.id)
     save({ selected: false, flags: [...draft.flags.filter((f) => f !== 'known'), 'known'] })
   }
 
   async function unmarkKnown() {
-    await removeKnownWord(hanzi.trim())
+    await removeKnownWord(hanzi.trim(), undefined, lang.id)
     save({ flags: draft.flags.filter((f) => f !== 'known') })
   }
 
@@ -84,7 +91,8 @@ export function DraftCard({ draft, reading = false, onEditImage }: { draft: Impo
 
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <input
-            lang="zh-Hant"
+            lang={lang.id}
+            dir="auto"
             className={cn(field, 'h-11 text-2xl')}
             value={hanzi}
             onChange={(e) => setHanzi(e.target.value)}
@@ -98,7 +106,7 @@ export function DraftCard({ draft, reading = false, onEditImage }: { draft: Impo
               value={pinyin}
               onChange={(e) => setPinyin(e.target.value)}
               onBlur={() => {
-                const next = normalizePinyin(pinyin)
+                const next = lang.normalizeReading(pinyin)
                 setPinyin(next)
                 save({ pinyin: next })
               }}
@@ -116,11 +124,11 @@ export function DraftCard({ draft, reading = false, onEditImage }: { draft: Impo
               aria-label="Meaning"
             />
           </div>
-          <ZhuyinPreview pinyin={pinyin} hanzi={hanzi} />
+          {lang.extras.pinyin && <ZhuyinPreview pinyin={pinyin} hanzi={hanzi} />}
         </div>
       </div>
 
-      {draft.example && <ExampleSentence example={draft.example} word={hanzi} className="mt-2 px-1" />}
+      {draft.example && <ExampleSentence example={draft.example} word={hanzi} lang={lang.id} className="mt-2 px-1" />}
 
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
         {!reading && (
@@ -143,7 +151,7 @@ export function DraftCard({ draft, reading = false, onEditImage }: { draft: Impo
             convert to Traditional
           </button>
         )}
-        {flags.includes('pinyin-mismatch') && hanzi && (
+        {flags.includes('pinyin-mismatch') && hanzi && lang.extras.pinyin && (
           <button
             type="button"
             className="text-xs font-semibold text-accent underline"

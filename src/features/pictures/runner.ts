@@ -1,4 +1,5 @@
 import type { PictureDraftRecord, PictureSheetRecord } from '@/data/db'
+import { languagesOfCards } from '@/data/repositories/cards'
 import {
   addPictureSheets,
   getPictureJob,
@@ -97,7 +98,8 @@ const retry = (signal: AbortSignal) => ({
 export function planJob(jobId: string): Promise<void> {
   return exclusive(jobId, 'planning', async (signal) => {
     const drafts = await listPictureDrafts(jobId)
-    const words = drafts.map((d) => ({ hanzi: d.hanzi, pinyin: d.pinyin, meaning: d.meaning }))
+    const languages = await languagesOfCards(drafts.map((d) => d.cardId))
+    const words = drafts.map((d) => ({ hanzi: d.hanzi, pinyin: d.pinyin, meaning: d.meaning, lang: languages.get(d.cardId) }))
     const { plans, failed } = await planPictures(words, assistant(), { ...retry(signal), usage: usageSink('') })
     await savePlans(jobId, plans, failed)
   })

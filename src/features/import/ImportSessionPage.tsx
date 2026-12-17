@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import type { ImportDraftRecord, ImportPageRecord } from '@/data/db'
-import { listActiveCards } from '@/data/repositories/cards'
+import { existingTermKeys, listActiveCards } from '@/data/repositories/cards'
 import { createPictureJob } from '@/data/repositories/pictures'
 import {
   commitImport,
@@ -15,6 +15,7 @@ import {
   setDraftsSelected,
   setImportTarget,
 } from '@/data/repositories/imports'
+import { languageOf, learnLang, type LanguageProfile } from '@/domain/languages'
 import { TargetSelect } from '@/features/decks/TargetSelect'
 import { liveTarget, MY_CARDS_TARGET, targetLabel, type Target } from '@/features/decks/target'
 import { Tip } from '@/features/onboarding/Tip'
@@ -183,7 +184,17 @@ function Progress({
   )
 }
 
-function PageGroup({ label, drafts, onEditImage }: { label: string; drafts: ImportDraftRecord[]; onEditImage(d: ImportDraftRecord): void }) {
+function PageGroup({
+  label,
+  drafts,
+  lang,
+  onEditImage,
+}: {
+  label: string
+  drafts: ImportDraftRecord[]
+  lang: LanguageProfile
+  onEditImage(d: ImportDraftRecord): void
+}) {
   const allOn = drafts.every((d) => d.selected)
   return (
     <section className="mb-6">
@@ -201,7 +212,7 @@ function PageGroup({ label, drafts, onEditImage }: { label: string; drafts: Impo
       </div>
       <ul className="flex flex-col gap-3">
         {drafts.map((d) => (
-          <DraftCard key={d.id} draft={d} onEditImage={() => onEditImage(d)} />
+          <DraftCard key={d.id} draft={d} lang={lang} onEditImage={() => onEditImage(d)} />
         ))}
       </ul>
     </section>
@@ -217,11 +228,13 @@ function ReadingGroup({
   drafts,
   allDrafts,
   existing,
+  lang,
 }: {
   page: ImportPageRecord
   drafts: ImportDraftRecord[]
   allDrafts: ReadonlyMap<string, ImportDraftRecord>
   existing: ReadonlySet<string>
+  lang: LanguageProfile
 }) {
   const adding = drafts.filter((d) => d.selected)
   const leftOut = drafts.length - adding.length
@@ -230,11 +243,11 @@ function ReadingGroup({
       <h3 className="mb-2 font-semibold">
         {pageLabel(page)} <span className="text-sm font-normal text-muted">· {plural(adding.length, 'new word')}</span>
       </h3>
-      <SentenceReader sentences={page.reading ?? []} drafts={allDrafts} existing={existing} />
+      <SentenceReader sentences={page.reading ?? []} drafts={allDrafts} existing={existing} lang={lang} />
       {adding.length > 0 && (
         <ul className="mt-3 flex flex-col gap-3">
           {adding.map((d) => (
-            <DraftCard key={d.id} draft={d} reading onEditImage={() => {}} />
+            <DraftCard key={d.id} draft={d} reading lang={lang} onEditImage={() => {}} />
           ))}
         </ul>
       )}
@@ -319,7 +332,8 @@ export function ImportSessionPage() {
   const record = useLiveQuery(async () => (await getImport(importId)) ?? null, [importId])
   const pages = useLiveQuery(() => listImportPages(importId), [importId])
   const drafts = useLiveQuery(() => listDrafts(importId), [importId])
-  const existing = useLiveQuery(async () => new Set((await listActiveCards()).map((c) => c.hanzi)), [])
+  // Words already in a deck of the import's language (`termKey`s).
+  const existing = useLiveQuery(async () => existingTermKeys(learnLang((await getImport(importId))?.language)), [importId])
   const [editing, setEditing] = useState<ImportDraftRecord>()
   const [committing, setCommitting] = useState(false)
   const running = useSyncExternalStore(runStore.subscribe, () => isRunning(importId))
@@ -338,6 +352,7 @@ export function ImportSessionPage() {
   }
 
   const reading = record.mode === 'reading'
+  const lang = languageOf(record.language)
   const byPage = new Map<number, ImportDraftRecord[]>()
   for (const d of drafts) byPage.set(d.page, [...(byPage.get(d.page) ?? []), d])
   const byHanzi = new Map(drafts.map((d) => [d.hanzi, d]))
@@ -371,12 +386,12 @@ export function ImportSessionPage() {
             Tap a word to add it or leave it out. <span className="text-ink">✓</span> already a card · dashed: a word you know.
           </p>
           {readingPages.map((p) => (
-            <ReadingGroup key={p.id} page={p} drafts={byPage.get(p.page) ?? []} allDrafts={byHanzi} existing={existing} />
+            <ReadingGroup key={p.id} page={p} drafts={byPage.get(p.page) ?? []} allDrafts={byHanzi} existing={existing} lang={lang} />
           ))}
         </>
       ) : drafts.length > 0 ? (
         [...byPage.entries()].map(([page, list]) => (
-          <PageGroup key={page} label={labelOf.get(page) ?? `Page ${page}`} drafts={list} onEditImage={setEditing} />
+          <PageGroup key={page} label={labelOf.get(page) ?? `Page ${page}`} drafts={list} lang={lang} onEditImage={setEditing} />
         ))
       ) : (
         !running && <p className="py-8 text-center text-muted">No vocabulary found yet.</p>

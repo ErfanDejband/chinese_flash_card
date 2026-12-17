@@ -1,3 +1,4 @@
+import type { LearnLang } from '@/domain/languages'
 import { ModelOutputError } from '@/import/ai/parse'
 import type { JsonTask } from '@/import/ai/prompt'
 import type { Example } from '@/domain/types'
@@ -14,6 +15,8 @@ export interface PlanWord {
   pinyin: string
   meaning?: string
   example?: Example
+  /** The word's language; Chinese by default. */
+  lang?: LearnLang
 }
 
 const SYSTEM = `You help make pictures for the flashcards of an English-speaking learner of Mandarin Chinese. The picture is shown as the question ("what is this in Chinese?"), so it must show the meaning on its own, without any text. Reply with JSON only.
@@ -123,3 +126,8 @@ export function validatePlan(json: unknown, words: PlanWord[]): PicturePlan[] {
   }
   return words.map((w, i) => byIndex.get(i + 1) ?? fallbackPlan(w))
 }
+
+const PLAN_TASKS: Record<LearnLang, JsonTask> = { 'zh-Hant': PLAN_TASK }
+
+/** Planning pictures for words in `lang` (Chinese: {@link PLAN_TASK}). */
+export const planTask = (lang: LearnLang): JsonTask => PLAN_TASKS[lang]

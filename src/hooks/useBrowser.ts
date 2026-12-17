@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import { DEFAULT_LANGUAGE, type LearnLang } from '@/domain/languages'
 import { openRouterFreeQuota, type FreeQuota } from '@/import/ai/openrouterAuth'
 import { getAiSettings, subscribeAiSettings, type AiSettingsState } from '@/lib/aiConfig'
 import { canInstall, subscribeInstall } from '@/lib/install'
@@ -6,7 +7,7 @@ import { getOnboarding, isOnboardingReady, subscribeOnboarding, type OnboardingS
 import { getSignInStatus, subscribeSignInStatus, type SignInStatus } from '@/lib/openrouterSignIn'
 import { getReadingPref, subscribeReadingPref, type ReadingPref } from '@/lib/readingPref'
 import { getSnapPrefs, subscribeSnapPrefs, type SnapPrefs } from '@/lib/snapPrefs'
-import { mandarinVoices, speechSupported } from '@/lib/speech'
+import { speechSupported, voicesFor } from '@/lib/speech'
 import { getDeviceSync, subscribeDeviceSync, type DeviceSync } from '@/lib/syncConfig'
 import { getSyncStatus, subscribeSyncStatus, type SyncStatus } from '@/lib/syncRunner'
 import { getResolvedTheme, getThemePref, subscribeTheme, type Theme, type ThemePref } from '@/lib/theme'
@@ -135,14 +136,15 @@ export function useCanInstall(): boolean {
   return useSyncExternalStore(subscribeInstall, canInstall, () => false)
 }
 
-/** Mandarin speech-synthesis voices (Chrome loads them asynchronously). */
-export function useVoices(): SpeechSynthesisVoice[] {
-  const [voices, setVoices] = useState(mandarinVoices)
+/** Speech-synthesis voices for `lang`, Mandarin by default (Chrome loads them asynchronously). */
+export function useVoices(lang: LearnLang = DEFAULT_LANGUAGE): SpeechSynthesisVoice[] {
+  // Re-render when the voice list changes; the list itself is read fresh (it's quick).
+  const [, setLoads] = useState(0)
   useEffect(() => {
     if (!speechSupported()) return
-    const update = () => setVoices(mandarinVoices())
+    const update = () => setLoads((n) => n + 1)
     speechSynthesis.addEventListener('voiceschanged', update)
     return () => speechSynthesis.removeEventListener('voiceschanged', update)
   }, [])
-  return voices
+  return voicesFor(lang)
 }

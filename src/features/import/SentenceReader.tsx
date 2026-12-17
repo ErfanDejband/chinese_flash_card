@@ -1,4 +1,5 @@
 import type { ImportDraftRecord } from '@/data/db'
+import type { LanguageProfile } from '@/domain/languages'
 import { updateDraft } from '@/data/repositories/imports'
 import type { ReadingSentence } from '@/import/types'
 import { cn } from '@/ui/cn'
@@ -7,8 +8,10 @@ interface Props {
   sentences: ReadingSentence[]
   /** This import's drafts by characters (a word is drafted once, on the page it first appears). */
   drafts: ReadonlyMap<string, ImportDraftRecord>
-  /** Characters of the cards already in the deck. */
+  /** Duplicate keys (`termKey`) of the cards already in the deck. */
   existing: ReadonlySet<string>
+  /** The language of the sentences. */
+  lang: LanguageProfile
 }
 
 function WordChip({ text, draft, existing }: { text: string; draft?: ImportDraftRecord; existing: boolean }) {
@@ -45,15 +48,15 @@ function WordChip({ text, draft, existing }: { text: string; draft?: ImportDraft
 }
 
 /** A reading page's sentences with every word as a chip: tap a word to add it or leave it out. */
-export function SentenceReader({ sentences, drafts, existing }: Props) {
+export function SentenceReader({ sentences, drafts, existing, lang }: Props) {
   return (
     <ol className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-3">
       {sentences.map((s, i) => (
         <li key={i}>
-          <p lang="zh-Hant" className="flex flex-wrap items-center gap-1 text-xl leading-relaxed">
+          <p lang={lang.id} dir={lang.dir} className="flex flex-wrap items-center gap-1 text-xl leading-relaxed">
             {s.parts.map((part, j) =>
               part.word ? (
-                <WordChip key={j} text={part.text} draft={drafts.get(part.text)} existing={existing.has(part.text)} />
+                <WordChip key={j} text={part.text} draft={drafts.get(part.text)} existing={existing.has(lang.termKey(part.text))} />
               ) : (
                 <span key={j} className="text-muted">
                   {part.text}

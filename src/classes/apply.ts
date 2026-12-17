@@ -1,3 +1,4 @@
+import { languageOf } from '@/domain/languages'
 import { canonicalJson } from '@/domain/sync/merge'
 import type { Card, Deck, Id, Lesson, Timestamp } from '@/domain/types'
 import type { ClassBody, ClassCard, ClassLessonInfo, ClassManifest } from './format'
@@ -13,7 +14,7 @@ export interface LocalClass {
   deck?: Deck
   lessons: Lesson[]
   cards: Card[]
-  /** Words the student already has elsewhere: learned cards and known words. New class cards with them are left out. */
+  /** Words the student already has elsewhere in the class's language (duplicate keys): learned cards and known words. New class cards with them are left out. */
   knownHanzi?: ReadonlySet<string>
 }
 
@@ -56,6 +57,7 @@ export function planClass(opts: {
   now: Timestamp
 }): ClassPlan {
   const { manifest, body, local, now } = opts
+  const lang = languageOf(manifest.language)
   const deckId = manifest.id
   const inClass = new Map(body.lessons.map((l) => [l.id, l]))
   const taken = opts.taken.filter((id) => inClass.has(id))
@@ -68,6 +70,7 @@ export function planClass(opts: {
     title: manifest.title,
     ...(manifest.teacher ? { teacher: manifest.teacher } : {}),
     ...(body.description ? { description: body.description } : {}),
+    ...(manifest.language ? { language: manifest.language } : {}),
     remote: {
       manifestId: opts.manifestId,
       ...(opts.key ? { key: opts.key } : {}),
@@ -78,6 +81,7 @@ export function planClass(opts: {
   }
   if (!manifest.teacher) delete deck.teacher
   if (!body.description) delete deck.description
+  if (!manifest.language) delete deck.language
   delete deck.deletedAt
 
   // Lessons: the ones taken, with the teacher's titles and order; the rest of this deck's go.
@@ -125,7 +129,7 @@ export function planClass(opts: {
         createdAt: c.createdAt,
         updatedAt: c.updatedAt,
       }
-      if (!old && opts.local.knownHanzi?.has(c.hanzi)) {
+      if (!old && opts.local.knownHanzi?.has(lang.termKey(c.hanzi))) {
         // Already learned or known: written as removed for this student, so updates leave it out too.
         cards.push({ ...row, deletedAt: now, updatedAt: now })
         skippedKnown++

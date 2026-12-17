@@ -1,3 +1,4 @@
+import type { LearnLang } from '@/domain/languages'
 import { normalizePinyin } from '@/domain/pinyin/tones'
 import { ModelOutputError, parseBox } from '@/import/ai/parse'
 import { TAIWAN_READING, type JsonTask } from '@/import/ai/prompt'
@@ -270,13 +271,14 @@ export type LearnerLevel = 'beginner' | 'intermediate' | 'advanced'
 
 /**
  * Which word to preselect: beginners get the everyday word (the basic level people learn first);
- * intermediate learners a specific word when it is still early (A1–B1); advanced learners the
- * first specific word. Returns an index into `words`.
+ * intermediate learners a specific word when it is still early (the first three of `levels`: A1–B1);
+ * advanced learners the first specific word. Returns an index into `words`.
  */
-export function defaultChoice(words: readonly WordChoice[], learner: LearnerLevel): number {
+export function defaultChoice(words: readonly WordChoice[], learner: LearnerLevel, levels: readonly string[] = WORD_LEVELS): number {
   const everyday = Math.max(0, words.findIndex((w) => w.kind === 'everyday'))
   if (learner === 'beginner') return everyday
-  const specific = words.findIndex((w) => w.kind === 'specific' && (learner === 'advanced' || !w.level || w.level <= 'B1'))
+  const early = (level: string | undefined) => !level || !levels.includes(level) || levels.indexOf(level) <= 2
+  const specific = words.findIndex((w) => w.kind === 'specific' && (learner === 'advanced' || early(w.level)))
   return specific >= 0 ? specific : everyday
 }
 
@@ -288,3 +290,12 @@ export function validateFound(json: unknown): FoundObject[] {
     return box && n.hanzi ? [{ ...n, box }] : []
   })
 }
+
+const NAME_TASKS: Record<LearnLang, JsonTask> = { 'zh-Hant': OBJECT_NAME_TASK }
+const FIND_TASKS: Record<LearnLang, JsonTask> = { 'zh-Hant': OBJECT_FIND_TASK }
+
+/** Naming numbered crops with words in `lang` (Chinese: {@link OBJECT_NAME_TASK}). */
+export const objectNameTask = (lang: LearnLang): JsonTask => NAME_TASKS[lang]
+
+/** Finding and naming objects in a whole photo, in `lang` (Chinese: {@link OBJECT_FIND_TASK}). */
+export const objectFindTask = (lang: LearnLang): JsonTask => FIND_TASKS[lang]

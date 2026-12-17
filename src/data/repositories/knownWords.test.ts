@@ -10,7 +10,8 @@ describe('known words', () => {
   it('adds words once, newest first, ignoring blanks', async () => {
     await addKnownWords(['我', ' 是 ', ''], 1000)
     await addKnownWords(['的', '我'], 2000)
-    expect((await listKnownWords()).map((w) => [w.id, w.addedAt])).toEqual([
+    expect((await listKnownWords()).every((w) => w.lang === 'zh-Hant')).toBe(true)
+    expect((await listKnownWords('zh-Hant')).map((w) => [w.word, w.addedAt])).toEqual([
       ['的', 2000],
       ['我', 1000],
       ['是', 1000],

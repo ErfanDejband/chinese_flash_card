@@ -3,7 +3,8 @@ import { withRetry, type RetryOptions } from '@/import/ai/retry'
 import type { RequestUsage, VisionProvider } from '@/import/ai/types'
 import type { NormBox } from '@/import/types'
 import { LOCATE_TASK, locateInput, resolveBoxes, validateLocate } from './locate'
-import { fallbackPlan, PLAN_BATCH, PLAN_TASK, planInput, validatePlan, type PlanWord } from './plan'
+import { DEFAULT_LANGUAGE, type LearnLang } from '@/domain/languages'
+import { fallbackPlan, PLAN_BATCH, planInput, planTask, validatePlan, type PlanWord } from './plan'
 import { cellCount, layoutFor, sheetPrompt, variantsPrompt } from './sheet'
 import type { PictureStyle } from './styles'
 import type { PictureGenerator, PicturePlan } from './types'
@@ -16,8 +17,9 @@ export interface UsageSink {
 }
 
 /**
- * Ask the import AI how to picture each word (in batches). Without an assistant, or when a
- * batch fails, words get the fallback plan (draw the meaning) so pictures can still be made.
+ * Ask the import AI how to picture each word (in batches, one language per request). Without an
+ * assistant, or when a batch fails, words get the fallback plan (draw the meaning) so pictures can
+ * still be made. Plans come back in the order of `words`.
  */
 export async function planPictures(
   words: PlanWord[],
@@ -25,22 +27,30 @@ export async function planPictures(
   opts: RetryOptions & { usage?: UsageSink } = {},
 ): Promise<{ plans: PicturePlan[]; failed: boolean }> {
   if (!assistant) return { plans: words.map(fallbackPlan), failed: false }
-  const plans: PicturePlan[] = []
+  const byLanguage = new Map<LearnLang, number[]>()
+  words.forEach((w, i) => {
+    const lang = w.lang ?? DEFAULT_LANGUAGE
+    byLanguage.set(lang, [...(byLanguage.get(lang) ?? []), i])
+  })
+  const plans: PicturePlan[] = new Array(words.length)
   let failed = false
-  for (let i = 0; i < words.length; i += PLAN_BATCH) {
-    const batch = words.slice(i, i + PLAN_BATCH)
-    try {
-      plans.push(
-        ...(await withRetry(async () => {
-          const res = await assistant.extractPage({ textHint: planInput(batch), task: PLAN_TASK, signal: opts.signal })
+  for (const [lang, indexes] of byLanguage) {
+    for (let i = 0; i < indexes.length; i += PLAN_BATCH) {
+      const at = indexes.slice(i, i + PLAN_BATCH)
+      const batch = at.map((j) => words[j]!)
+      let batchPlans: PicturePlan[]
+      try {
+        batchPlans = await withRetry(async () => {
+          const res = await assistant.extractPage({ textHint: planInput(batch), task: planTask(lang), signal: opts.signal })
           opts.usage?.assistant?.(res.model, res.usage)
           return validatePlan(parseModelJson(res.text), batch)
-        }, opts)),
-      )
-    } catch (e) {
-      if (e instanceof DOMException && e.name === 'AbortError') throw e
-      failed = true
-      plans.push(...batch.map(fallbackPlan))
+        }, opts)
+      } catch (e) {
+        if (e instanceof DOMException && e.name === 'AbortError') throw e
+        failed = true
+        batchPlans = batch.map(fallbackPlan)
+      }
+      at.forEach((j, k) => (plans[j] = batchPlans[k]!))
     }
   }
   return { plans, failed }

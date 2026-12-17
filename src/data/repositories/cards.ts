@@ -3,9 +3,10 @@ import { newId } from '@/domain/ids'
 import { MY_CARDS } from '@/domain/library'
 import { toLocalDate } from '@/domain/dates'
 import { newReviewState, reviewStateId } from '@/domain/leitner/scheduler'
-import { normalizePinyin } from '@/domain/pinyin/tones'
+import { cardLanguage, deckLanguage, languageOf, termKeys, type LanguageProfile, type LearnLang } from '@/domain/languages'
 import type { Card, CardSource, Example, Id, ReviewMode } from '@/domain/types'
 import { db } from '../db'
+import { loadLanguageSource } from './languages'
 import { putMedia, type NewMedia } from './media'
 
 /** My cards: cards in no deck. */
@@ -36,18 +37,19 @@ const clean = (s: string | undefined) => {
   return t ? t : undefined
 }
 
-function normalizeExample(e: Example | undefined): Example | undefined {
+function normalizeExample(e: Example | undefined, lang: LanguageProfile): Example | undefined {
   const hanzi = e?.hanzi.trim()
-  return hanzi ? { hanzi, pinyin: normalizePinyin(e!.pinyin), meaning: e!.meaning.trim() } : undefined
+  return hanzi ? { hanzi, pinyin: lang.normalizeReading(e!.pinyin), meaning: e!.meaning.trim() } : undefined
 }
 
-function normalizeDraft(d: CardDraft) {
+/** Trimmed fields; the reading in the stored form of the card's language (pinyin: tone marks). */
+function normalizeDraft(d: CardDraft, lang: LanguageProfile) {
   return {
     hanzi: d.hanzi.trim(),
-    pinyin: normalizePinyin(d.pinyin),
+    pinyin: lang.normalizeReading(d.pinyin),
     meaning: clean(d.meaning),
     notes: clean(d.notes),
-    example: normalizeExample(d.example),
+    example: normalizeExample(d.example, lang),
     tags: d.tags?.map((t) => t.trim()).filter(Boolean) ?? [],
   }
 }
@@ -65,13 +67,15 @@ export async function createCards(inputs: NewCard[], now = Date.now()): Promise<
     const errors = validateCardDraft(input)
     if (errors.length) throw new Error(errors.join('\n'))
   }
+  const languages = await loadLanguageSource()
   return db.transaction('rw', db.cards, db.reviewStates, db.media, async () => {
     const created: Card[] = []
     for (const [i, input] of inputs.entries()) {
       const at = now + i
+      const lang = languageOf(deckLanguage(input.deckId ?? DEFAULT_DECK_ID, languages))
       const card: Card = {
         id: newId(),
-        ...normalizeDraft(input),
+        ...normalizeDraft(input, lang),
         imageId: input.image ? await putMedia(input.image, at) : undefined,
         deckId: input.deckId ?? DEFAULT_DECK_ID,
         ...(input.lessonId ? { lessonId: input.lessonId } : {}),
@@ -99,15 +103,17 @@ export async function createCard(input: NewCard, now = Date.now()): Promise<Card
 export async function updateCard(id: Id, draft: CardDraft, image?: NewMedia | null, now = Date.now()): Promise<Card> {
   const errors = validateCardDraft(draft)
   if (errors.length) throw new Error(errors.join('\n'))
+  const languages = await loadLanguageSource()
   return db.transaction('rw', db.cards, db.media, async () => {
     const existing = await db.cards.get(id)
     if (!existing || existing.deletedAt !== undefined) throw new Error('Card not found')
+    const lang = languageOf(deckLanguage(existing.deckId, languages))
     let imageId = existing.imageId
     if (image !== undefined) {
       if (existing.imageId) await db.media.delete(existing.imageId)
       imageId = image ? await putMedia(image, now) : undefined
     }
-    const card: Card = { ...existing, ...normalizeDraft(draft), imageId, updatedAt: now }
+    const card: Card = { ...existing, ...normalizeDraft(draft, lang), imageId, updatedAt: now }
     await db.cards.put(card)
     return card
   })
@@ -160,6 +166,23 @@ export async function getCard(id: Id): Promise<Card | undefined> {
 
 export function listActiveCards(): Promise<Card[]> {
   return db.cards.filter((c) => c.deletedAt === undefined).toArray()
+}
+
+/** Active cards (learned ones too) in decks that teach `lang`. */
+export async function listCardsIn(lang: LearnLang): Promise<Card[]> {
+  const [cards, languages] = await Promise.all([listActiveCards(), loadLanguageSource()])
+  return cards.filter((c) => cardLanguage(c, languages) === lang)
+}
+
+/** The language of each of these cards (a missing card reads as the default). */
+export async function languagesOfCards(ids: readonly Id[]): Promise<Map<Id, LearnLang>> {
+  const [cards, languages] = await Promise.all([db.cards.bulkGet([...ids]), loadLanguageSource()])
+  return new Map(ids.map((id, i) => [id, deckLanguage(cards[i]?.deckId, languages)]))
+}
+
+/** Duplicate keys of every active card in `lang`, for "already a card" checks. */
+export async function existingTermKeys(lang: LearnLang): Promise<Set<string>> {
+  return termKeys((await listCardsIn(lang)).map((c) => c.hanzi), languageOf(lang))
 }
 
 /** All active cards joined with their review state for `mode`. */

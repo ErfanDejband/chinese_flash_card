@@ -1,7 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState, type FormEvent } from 'react'
-import { addKnownWords, listKnownWords, removeKnownWord } from '@/data/repositories/knownWords'
-import type { KnownWord } from '@/domain/types'
+import { addKnownWords, listKnownWords, removeKnownWord, type KnownEntry } from '@/data/repositories/knownWords'
 import { Button } from '@/ui/Button'
 import { plural } from '@/ui/format'
 import { Hanzi } from '@/ui/Hanzi'
@@ -10,17 +9,17 @@ import { Icon } from '@/ui/icons'
 /** Past this, the list no longer fits at a glance: it folds away and a filter finds a word. */
 const FOLD_FROM = 30
 
-function WordChips({ words }: { words: KnownWord[] }) {
+function WordChips({ words }: { words: KnownEntry[] }) {
   return (
     <ul className="flex flex-wrap gap-1.5">
       {words.map((w) => (
-        <li key={w.id} className="flex items-center rounded-full border border-line bg-paper pl-3 text-base">
-          <Hanzi>{w.id}</Hanzi>
+        <li key={w.word} className="flex items-center rounded-full border border-line bg-paper pl-3 text-base">
+          <Hanzi lang={w.lang}>{w.word}</Hanzi>
           <button
             type="button"
-            onClick={() => void removeKnownWord(w.id)}
+            onClick={() => void removeKnownWord(w.word, Date.now(), w.lang)}
             className="grid size-8 place-items-center rounded-full text-muted hover:text-ink"
-            aria-label={`Remove ${w.id}`}
+            aria-label={`Remove ${w.word}`}
           >
             ×
           </button>
@@ -44,7 +43,7 @@ export function KnownWordsSettings() {
   }
 
   const query = filter.trim()
-  const matches = words.filter((w) => w.id.includes(query))
+  const matches = words.filter((w) => w.word.includes(query))
 
   return (
     <div className="flex flex-col gap-3 text-sm">

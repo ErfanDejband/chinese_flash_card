@@ -1,3 +1,4 @@
+import { DEFAULT_LANGUAGE, type LearnLang } from '@/domain/languages'
 import type { LiveWord } from '@/import/extract/partial'
 import type { ExtractionStage } from '@/import/extract/runExtraction'
 import { useNow } from '@/hooks/useBrowser'
@@ -147,8 +148,8 @@ export function CurrentPage({ run, reading }: { run: RunState; reading: boolean 
           <ul className="flex flex-wrap gap-1.5">
             {words.slice(0, MAX_CHIPS).map((w, i) => (
               <li key={`${i}:${w.hanzi}`} className="max-w-full truncate rounded-full border border-line bg-surface px-2.5 py-0.5 motion-safe:animate-reveal">
-                <span lang="zh-Hant">{w.hanzi}</span>
-                {w.pinyin && <Reading pinyin={w.pinyin} hanzi={w.hanzi} className="ml-1 text-xs text-muted" />}
+                <span lang={run.lang ?? DEFAULT_LANGUAGE}>{w.hanzi}</span>
+                {w.pinyin && <Reading pinyin={w.pinyin} hanzi={w.hanzi} lang={run.lang} className="ml-1 text-xs text-muted" />}
               </li>
             ))}
             {words.length > MAX_CHIPS && <li className="px-1 py-0.5 text-xs text-muted">+{words.length - MAX_CHIPS} more</li>}
@@ -162,7 +163,7 @@ export function CurrentPage({ run, reading }: { run: RunState; reading: boolean 
 const ghostField = 'flex min-w-0 items-center rounded-lg border border-line bg-paper px-2.5 text-muted'
 
 /** A card still on its way, laid out like DraftCard; filled in with what the reply has said so far. */
-function DraftSkeleton({ word, reading }: { word?: LiveWord; reading: boolean }) {
+function DraftSkeleton({ word, reading, lang }: { word?: LiveWord; reading: boolean; lang?: LearnLang }) {
   return (
     <li className="rounded-2xl border border-dashed border-line bg-surface p-3 motion-safe:animate-reveal">
       <div className="flex gap-3">
@@ -172,7 +173,7 @@ function DraftSkeleton({ word, reading }: { word?: LiveWord; reading: boolean })
         {!reading && <Skeleton className="size-24 shrink-0 rounded-xl sm:size-28" />}
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           {word?.hanzi ? (
-            <p lang="zh-Hant" className={cn(ghostField, 'h-11 text-2xl')}>
+            <p lang={lang ?? DEFAULT_LANGUAGE} className={cn(ghostField, 'h-11 text-2xl')}>
               <span className="truncate">{word.hanzi}</span>
             </p>
           ) : (
@@ -214,7 +215,7 @@ export function LivePageGroup({ run, reading }: { run: RunState; reading: boolea
       </h3>
       <ul className="flex flex-col gap-3">
         {words.map((w, i) => (
-          <DraftSkeleton key={`${i}:${w.hanzi}`} word={w} reading={reading} />
+          <DraftSkeleton key={`${i}:${w.hanzi}`} word={w} reading={reading} lang={run.lang} />
         ))}
         {Array.from({ length: words.length > 0 ? 1 : 2 }, (_, i) => (
           <DraftSkeleton key={`next-${i}`} reading={reading} />

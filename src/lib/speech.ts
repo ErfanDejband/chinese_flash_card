@@ -1,35 +1,36 @@
 /** Text-to-speech through the Web Speech API (free, offline on most Android phones). */
+import { DEFAULT_LANGUAGE, languageOf, type LearnLang } from '@/domain/languages'
 
 export function speechSupported(): boolean {
   return typeof window !== 'undefined' && 'speechSynthesis' in window
 }
 
-/** Mandarin voices; Cantonese (zh-HK / yue) is excluded. */
-export function mandarinVoices(): SpeechSynthesisVoice[] {
+/** The phone's voices for `lang` (for Mandarin: Cantonese, zh-HK / yue, is left out). */
+export function voicesFor(lang: LearnLang = DEFAULT_LANGUAGE): SpeechSynthesisVoice[] {
   if (!speechSupported()) return []
-  return speechSynthesis
-    .getVoices()
-    .filter((v) => /^(zh|cmn)([-_]|$)/i.test(v.lang) && !/HK|yue/i.test(v.lang))
+  const { match, exclude } = languageOf(lang).voice
+  return speechSynthesis.getVoices().filter((v) => match.test(v.lang) && !exclude?.test(v.lang))
 }
 
-/** Preferred voice, else Taiwanese Mandarin, else Mainland, else any Mandarin voice. */
-export function pickVoice(preferredURI?: string): SpeechSynthesisVoice | undefined {
-  const voices = mandarinVoices()
-  return (
-    voices.find((v) => v.voiceURI === preferredURI) ??
-    voices.find((v) => /TW|Hant/i.test(v.lang)) ??
-    voices.find((v) => /CN|Hans/i.test(v.lang)) ??
-    voices[0]
-  )
+/** The preferred voice, else the language's preferred variants in order (Taiwan, then the mainland), else any. */
+export function pickVoice(preferredURI?: string, lang: LearnLang = DEFAULT_LANGUAGE): SpeechSynthesisVoice | undefined {
+  const voices = voicesFor(lang)
+  const preferred = voices.find((v) => v.voiceURI === preferredURI)
+  if (preferred) return preferred
+  for (const variant of languageOf(lang).voice.prefer) {
+    const voice = voices.find((v) => variant.test(v.lang))
+    if (voice) return voice
+  }
+  return voices[0]
 }
 
-export function speak(text: string, preferredURI?: string): boolean {
+export function speak(text: string, preferredURI?: string, lang: LearnLang = DEFAULT_LANGUAGE): boolean {
   if (!speechSupported() || !text.trim()) return false
   speechSynthesis.cancel()
   const utterance = new SpeechSynthesisUtterance(text)
-  const voice = pickVoice(preferredURI)
+  const voice = pickVoice(preferredURI, lang)
   if (voice) utterance.voice = voice
-  utterance.lang = voice?.lang ?? 'zh-TW'
+  utterance.lang = voice?.lang ?? languageOf(lang).voice.lang
   utterance.rate = 0.85
   speechSynthesis.speak(utterance)
   return true

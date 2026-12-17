@@ -1,3 +1,4 @@
+import { DEFAULT_LANGUAGE, languageOf, type LearnLang } from '@/domain/languages'
 import { toZhuyin } from '@/domain/pinyin/zhuyin'
 import { symbolInfo } from '@/domain/zhuyinSymbols'
 import { useReadingPref } from '@/hooks/useBrowser'
@@ -9,14 +10,19 @@ interface Props {
   hanzi?: string
   /** Overrides the device's choice. */
   show?: ReadingPref
+  /** The word's language: only Chinese pinyin can be shown as zhuyin. */
+  lang?: LearnLang
   className?: string
 }
 
-/** How a word is read, the way this device shows it. Text that can't be converted stays pinyin. */
-export function Reading({ pinyin, hanzi, show, className }: Props) {
+/**
+ * How a word is read, the way this device shows it (pinyin, zhuyin or both). Text that can't be
+ * converted, and readings in other languages, are shown as written.
+ */
+export function Reading({ pinyin, hanzi, show, lang = DEFAULT_LANGUAGE, className }: Props) {
   const pref = useReadingPref()
   const mode = show ?? pref
-  const zhuyin = mode === 'pinyin' ? null : toZhuyin(pinyin, hanzi)
+  const zhuyin = mode === 'pinyin' || !languageOf(lang).extras.pinyin ? null : toZhuyin(pinyin, hanzi)
   if (!zhuyin) return <span className={className}>{pinyin}</span>
   return (
     <span className={className}>

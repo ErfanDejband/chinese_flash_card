@@ -1,5 +1,7 @@
-import { createCards, listActiveCards, type NewCard } from '@/data/repositories/cards'
+import { createCards, existingTermKeys, type NewCard } from '@/data/repositories/cards'
 import { knownHanziSet } from '@/data/repositories/knownWords'
+import { languageOfDeck } from '@/data/repositories/languages'
+import { languageOf, termKeys, type LearnLang } from '@/domain/languages'
 import type { NewMedia } from '@/data/repositories/media'
 import { configProblems, createProvider } from '@/import/ai/createProvider'
 import { bytesToBase64 } from '@/import/ai/http'
@@ -14,7 +16,7 @@ import { drawCardPicture } from '@/vision/cardPicture'
 import type { Detection } from '@/vision/detections'
 import { loadDetector, webGpuInfo, type Detector } from '@/vision/detector'
 import { drawMosaic, mosaicLayout } from '@/vision/mosaic'
-import { nameInput, OBJECT_NAME_TASK, validateNames, type LearnerLevel, type ObjectWords } from '@/vision/tasks'
+import { nameInput, objectNameTask, validateNames, type LearnerLevel, type ObjectWords } from '@/vision/tasks'
 import { readPhoto, type Chosen, type Photo } from './photo'
 
 /**
@@ -38,6 +40,8 @@ export interface SnapState {
   picks: Record<number, number[]>
   /** Words already in the deck or known, when the words came. */
   context: SnapContext
+  /** The language the words are in: My cards'. */
+  lang?: LearnLang
   aiError?: string
   adding: boolean
   added?: number
@@ -160,19 +164,21 @@ export async function nameChosen() {
   if (configProblems(config).length) return set({ aiError: 'Set up AI first in Settings → AI & pictures (the free option needs no key).' })
   set({ naming: true, aiError: undefined })
   try {
+    // Snap's cards go to My cards, so the words are in its language.
+    const lang = languageOf(await languageOfDeck(undefined))
     const mosaic = drawMosaic(photo.canvas, chosen.map((c) => c.box))
     const blob = await canvasToBlob(mosaic, 'image/jpeg', 0.9)
     const res = await createProvider(config).extractPage({
       imageBase64: bytesToBase64(new Uint8Array(await blob.arrayBuffer())),
       mime: 'image/jpeg',
       textHint: nameInput(mosaicLayout(chosen.length), chosen.map((c) => c.label)),
-      task: OBJECT_NAME_TASK,
+      task: objectNameTask(lang.id),
     })
     recordUsage(config.provider, res.model || config.model, res.usage)
     const names = validateNames(parseModelJson(res.text), chosen.length)
-    const context = { inDeck: new Set((await listActiveCards()).map((c) => c.hanzi)), known: await knownHanziSet() }
+    const context = { inDeck: await existingTermKeys(lang.id), known: termKeys(await knownHanziSet(lang.id), lang) }
     if (state.photo !== photo) return
-    set({ names, context, picks: preselectAll(names, getSnapPrefs().learner, context), step: 'words' })
+    set({ names, context, lang: lang.id, picks: preselectAll(names, getSnapPrefs().learner, context), step: 'words' })
   } catch (e) {
     set({ aiError: message(e) })
   } finally {
