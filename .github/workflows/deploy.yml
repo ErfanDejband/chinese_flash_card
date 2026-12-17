@@ -25,6 +25,10 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+        env:
+          # onnxruntime-node (pulled in by Transformers.js, unused: Snap runs in the browser) otherwise downloads
+          # a large CUDA package from NuGet, which can time out and fail the deploy.
+          ONNXRUNTIME_NODE_INSTALL: skip
       - run: npm run lint
       - run: npm test
       - run: npm run build
